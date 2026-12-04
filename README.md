@@ -80,6 +80,7 @@ Install `numpy`, `matplotlib`, and `torch` (see `requirements.txt`), then:
 python generate_data.py            # reference grid, checks, split, figure
 python train_nn.py --sanity-check  # MLP must memorize 8 points
 python train_nn.py                 # standard NN on the 100-label random split
+python train_nn.py --pattern sensor --n-train 100   # 5 fixed sensors x 20 times
 ```
 
 `generate_data.py` writes `data/heat1d_alpha0.1_seed0.npz`, the shared file
@@ -95,6 +96,14 @@ and `u_flat`.
 | `val_idx` | 1,000 | Validation points |
 | `train_pool_idx` | 7,000 | Remaining points, shuffled once |
 | `train_idx` | 100 | Labeled points, equal to `train_pool_idx[:100]` |
+| `sensor_x_idx` | 5 | Fixed sensor locations (indices into `x`): x ≈ 0.16, 0.33, 0.49, 0.67, 0.83 |
+| `train_sensor_idx` | 100 | 20 times at each sensor, drawn from `train_pool_idx` |
+
+The sensor labels come from the same training pool, so the validation and
+test sets are identical for both patterns. `train_sensor_idx` is ordered
+one reading per sensor at a time: `train_sensor_idx[:50]` keeps 10 times
+per sensor and is the matching 50-label set
+(`python train_nn.py --pattern sensor --n-train 50`).
 
 The file also stores `alpha` and `seed`. The diffusivity is currently
 α = 0.1 (pass `--alpha` to change it); the PINN residual must use the

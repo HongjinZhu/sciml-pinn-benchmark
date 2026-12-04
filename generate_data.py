@@ -22,6 +22,18 @@ train_idx         : the labeled training points = train_pool_idx[:n_train]
 
 Because train_pool_idx is shuffled once, other label budgets are nested
 prefixes of it (train_pool_idx[:50], [:500], [:1000]).
+
+Fixed-sensor pattern
+--------------------
+sensor_x_idx      : indices into x of the sensor locations, spread along
+                    the rod (interior, never a held-out test location)
+train_sensor_idx  : labeled points at those sensors, taken from
+                    train_pool_idx so the validation and test sets are
+                    untouched. Each sensor contributes its first n_times
+                    points in pool order (i.e. random times). The array is
+                    ordered one reading per sensor at a time, so
+                    train_sensor_idx[:50] keeps 10 times per sensor and is
+                    the matching 50-label set.
 """
 
 import argparse
@@ -89,6 +101,51 @@ def make_split(nx, nt, seed, n_test_x=10, n_test_random=1000, n_val=1000,
                 train_pool_idx=train_pool_idx, train_idx=train_idx)
 
 
+def make_sensor_split(split, x, nt, n_sensors=5, n_times=20):
+    """Pick labeled points at a few fixed x locations from the existing pool.
+
+    Uses no random numbers: the times at each sensor are the first n_times
+    pool points at that location, in the pool's already-shuffled order.
+    """
+    nx = len(x)
+    eligible = np.setdiff1d(np.arange(1, nx - 1), split["test_x_idx"])
+    targets = np.arange(1, n_sensors + 1) / (n_sensors + 1)
+    sensor_x_idx = np.array([eligible[np.abs(x[eligible] - g).argmin()]
+                             for g in targets])
+    assert len(np.unique(sensor_x_idx)) == n_sensors
+
+    pool = split["train_pool_idx"]
+    per_sensor = [pool[pool // nt == i][:n_times] for i in sensor_x_idx]
+    short = [len(p) for p in per_sensor if len(p) < n_times]
+    assert not short, f"pool has too few times at a sensor: {short}"
+
+    # (n_times, n_sensors) -> flat, so any prefix of 5k points is balanced.
+    train_sensor_idx = np.stack(per_sensor, axis=1).ravel()
+    return dict(sensor_x_idx=sensor_x_idx, train_sensor_idx=train_sensor_idx)
+
+
+def verify_sensor_split(split, x, t):
+    nt = len(t)
+    sensors, idx = split["sensor_x_idx"], split["train_sensor_idx"]
+    n_sensors = len(sensors)
+    assert len(np.unique(idx)) == len(idx)
+    assert np.isin(idx, split["train_pool_idx"]).all()
+    for name in ("test_spatial_idx", "test_random_idx", "val_idx"):
+        assert not np.isin(idx, split[name]).any(), f"sensor labels overlap {name}"
+    assert not np.isin(sensors, split["test_x_idx"]).any()
+    assert sensors.min() > 0 and sensors.max() < len(x) - 1
+    # Every prefix of whole rounds holds the same number of times per sensor.
+    for n in (len(idx) // 2, len(idx)):
+        loc, counts = np.unique(idx[:n] // nt, return_counts=True)
+        assert np.array_equal(loc, np.sort(sensors)), "labels off the sensors"
+        assert (counts == n // n_sensors).all(), counts
+
+    for i in sensors:
+        times = np.sort(t[idx[idx // nt == i] % nt])
+        print(f"sensor x[{i:2d}] = {x[i]:.4f}: {len(times)} times, "
+              f"t in [{times[0]:.3f}, {times[-1]:.3f}]")
+
+
 def verify_split(split, nx, nt):
     parts = [split[k] for k in
              ("test_spatial_idx", "test_random_idx", "val_idx", "train_pool_idx")]
@@ -130,6 +187,9 @@ def main():
     p.add_argument("--alpha", type=float, default=0.1, help="thermal diffusivity")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--n-train", type=int, default=100)
+    p.add_argument("--n-sensors", type=int, default=5)
+    p.add_argument("--sensor-times", type=int, default=20,
+                   help="labeled times per sensor")
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--fig", type=Path, default=Path("figures/reference_profiles.png"))
     args = p.parse_args()
@@ -140,7 +200,10 @@ def main():
     verify_reference(x, t, u, args.alpha)
 
     split = make_split(len(x), len(t), args.seed, n_train=args.n_train)
+    split.update(make_sensor_split(split, x, len(t), args.n_sensors,
+                                   args.sensor_times))
     verify_split(split, len(x), len(t))
+    verify_sensor_split(split, x, t)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(out, alpha=args.alpha, seed=args.seed, x=x, t=t, u=u,

@@ -41,6 +41,16 @@ def load_points(data, idx):
             torch.tensor(u, dtype=torch.float32))
 
 
+def training_indices(data, pattern, n_train):
+    """The labeled points for one experiment; the PINN must use the same ones."""
+    source = data["train_pool_idx" if pattern == "random" else "train_sensor_idx"]
+    if n_train > len(source):
+        raise SystemExit(f"{pattern} pattern has only {len(source)} labels")
+    if pattern == "sensor" and n_train % len(data["sensor_x_idx"]):
+        raise SystemExit("--n-train must be a multiple of the number of sensors")
+    return source[:n_train]
+
+
 def rel_l2(pred, true):
     return float(np.linalg.norm(pred - true) / np.linalg.norm(true))
 
@@ -84,7 +94,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--data", type=Path, default=Path("data/heat1d_alpha0.1_seed0.npz"))
     p.add_argument("--out-dir", type=Path, default=Path("results"))
-    p.add_argument("--name", default="nn_random_n100")
+    p.add_argument("--pattern", choices=("random", "sensor"), default="random",
+                   help="random: train_pool_idx[:n]; sensor: train_sensor_idx[:n]")
+    p.add_argument("--n-train", type=int, default=100)
+    p.add_argument("--name", default=None, help="default nn_<pattern>_n<n-train>")
     p.add_argument("--steps", type=int, default=20_000)
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--hidden", type=int, default=50)
@@ -98,8 +111,11 @@ def main():
         sanity_check(data, args)
         return
 
+    name = args.name or f"nn_{args.pattern}_n{args.n_train}"
+    train_idx = training_indices(data, args.pattern, args.n_train)
+
     torch.manual_seed(args.seed)
-    xt_train, u_train = load_points(data, data["train_idx"])
+    xt_train, u_train = load_points(data, train_idx)
     xt_val, u_val = load_points(data, data["val_idx"])
     print(f"training on {len(u_train)} labels, validating on {len(u_val)}")
 
@@ -125,8 +141,12 @@ def main():
         export[f"{split}_u_pred"] = pred
         metrics[f"{split}_rel_l2"] = rel_l2(pred, true)
 
+    export["train_idx"] = train_idx
+    if args.pattern == "sensor":
+        metrics["sensor_x"] = data["x"][data["sensor_x_idx"]].tolist()
     metrics.update(
-        model="nn", data=str(args.data), alpha=float(data["alpha"]),
+        model="nn", pattern=args.pattern, data=str(args.data),
+        alpha=float(data["alpha"]),
         split_seed=int(data["seed"]), model_seed=args.seed,
         n_train=len(u_train), steps=args.steps, lr=args.lr,
         hidden=args.hidden, depth=args.depth,
@@ -134,14 +154,14 @@ def main():
     )
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    np.savez(args.out_dir / f"{args.name}_predictions.npz", **export)
-    torch.save(model.state_dict(), args.out_dir / f"{args.name}_model.pt")
-    (args.out_dir / f"{args.name}_metrics.json").write_text(json.dumps(metrics, indent=2))
+    np.savez(args.out_dir / f"{name}_predictions.npz", **export)
+    torch.save(model.state_dict(), args.out_dir / f"{name}_model.pt")
+    (args.out_dir / f"{name}_metrics.json").write_text(json.dumps(metrics, indent=2))
 
     print(f"train time {train_time:.1f}s")
     print(f"relative L2  random test: {metrics['test_random_rel_l2']:.4f}  "
           f"held-out x locations: {metrics['test_spatial_rel_l2']:.4f}")
-    print(f"saved results to {args.out_dir}/{args.name}_*")
+    print(f"saved results to {args.out_dir}/{name}_*")
 
 
 if __name__ == "__main__":
