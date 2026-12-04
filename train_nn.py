@@ -51,6 +51,23 @@ def training_indices(data, pattern, n_train):
     return source[:n_train]
 
 
+def training_labels(data, idx, noise):
+    """Labels for the training points at noise level `noise` (0.05 = 5%).
+
+    Uses the fixed draw stored in the data file, so the NN and the PINN get
+    identical noisy labels. Validation and test labels stay clean.
+    """
+    u = data["u_flat"][idx]
+    if noise:
+        u = u + noise * float(data["noise_scale"]) * data["noise_z"][idx]
+    return u
+
+
+def default_name(pattern, n_train, noise):
+    name = f"nn_{pattern}_n{n_train}"
+    return name + (f"_noise{noise * 100:g}pct" if noise else "")
+
+
 def rel_l2(pred, true):
     return float(np.linalg.norm(pred - true) / np.linalg.norm(true))
 
@@ -97,7 +114,10 @@ def main():
     p.add_argument("--pattern", choices=("random", "sensor"), default="random",
                    help="random: train_pool_idx[:n]; sensor: train_sensor_idx[:n]")
     p.add_argument("--n-train", type=int, default=100)
-    p.add_argument("--name", default=None, help="default nn_<pattern>_n<n-train>")
+    p.add_argument("--noise", type=float, default=0.0,
+                   help="label noise level as a fraction of std(u), e.g. 0.05")
+    p.add_argument("--name", default=None,
+                   help="default nn_<pattern>_n<n-train>[_noise<pct>pct]")
     p.add_argument("--steps", type=int, default=20_000)
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--hidden", type=int, default=50)
@@ -111,11 +131,13 @@ def main():
         sanity_check(data, args)
         return
 
-    name = args.name or f"nn_{args.pattern}_n{args.n_train}"
+    name = args.name or default_name(args.pattern, args.n_train, args.noise)
     train_idx = training_indices(data, args.pattern, args.n_train)
 
     torch.manual_seed(args.seed)
-    xt_train, u_train = load_points(data, train_idx)
+    xt_train, _ = load_points(data, train_idx)
+    train_u = training_labels(data, train_idx, args.noise)
+    u_train = torch.tensor(train_u[:, None], dtype=torch.float32)
     xt_val, u_val = load_points(data, data["val_idx"])
     print(f"training on {len(u_train)} labels, validating on {len(u_val)}")
 
@@ -142,6 +164,15 @@ def main():
         metrics[f"{split}_rel_l2"] = rel_l2(pred, true)
 
     export["train_idx"] = train_idx
+    export["train_u"] = train_u  # the labels actually trained on
+    with torch.no_grad():
+        fit_pred = model(xt_train).numpy()[:, 0]
+    clean = data["u_flat"][train_idx]
+    metrics.update(
+        noise=args.noise, noise_sigma=args.noise * float(data["noise_scale"]),
+        train_label_rel_l2=rel_l2(train_u, clean),  # noise in the labels
+        train_fit_rel_l2_clean=rel_l2(fit_pred, clean),  # model vs clean truth
+    )
     if args.pattern == "sensor":
         metrics["sensor_x"] = data["x"][data["sensor_x_idx"]].tolist()
     metrics.update(

@@ -34,6 +34,17 @@ train_sensor_idx  : labeled points at those sensors, taken from
                     ordered one reading per sensor at a time, so
                     train_sensor_idx[:50] keeps 10 times per sensor and is
                     the matching 50-label set.
+
+Label noise
+-----------
+noise_z           : (nx * nt,) one fixed standard-normal draw per grid point
+noise_scale       : standard deviation of u over the whole grid
+A noisy label at flat index k and noise level p (0.05 for 5%) is
+    u_flat[k] + p * noise_scale * noise_z[k]
+Every model, label set, and noise level reads the same draw, so runs are
+paired: the 1%, 5%, and 10% labels differ only by the scale factor. The
+draw uses its own random stream and leaves the split unchanged. Only
+training labels get noise; scoring always uses the clean u.
 """
 
 import argparse
@@ -146,6 +157,12 @@ def verify_sensor_split(split, x, t):
               f"t in [{times[0]:.3f}, {times[-1]:.3f}]")
 
 
+def make_noise(u, seed):
+    # Separate stream from the split's rng, so adding noise cannot move the split.
+    rng = np.random.default_rng([seed, 1])
+    return dict(noise_z=rng.standard_normal(u.size), noise_scale=u.std())
+
+
 def verify_split(split, nx, nt):
     parts = [split[k] for k in
              ("test_spatial_idx", "test_random_idx", "val_idx", "train_pool_idx")]
@@ -205,9 +222,14 @@ def main():
     verify_split(split, len(x), len(t))
     verify_sensor_split(split, x, t)
 
+    noise = make_noise(u, args.seed)
+    print(f"noise_scale = std(u) = {noise['noise_scale']:.4f}; "
+          f"noise_z mean {noise['noise_z'].mean():+.3f}, std {noise['noise_z'].std():.3f}")
+
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(out, alpha=args.alpha, seed=args.seed, x=x, t=t, u=u,
-             x_flat=X.ravel(), t_flat=T.ravel(), u_flat=u.ravel(), **split)
+             x_flat=X.ravel(), t_flat=T.ravel(), u_flat=u.ravel(), **split,
+             **noise)
     print(f"saved {out}")
 
     plot_profiles(x, t, u, args.alpha, args.fig)

@@ -81,6 +81,7 @@ python generate_data.py            # reference grid, checks, split, figure
 python train_nn.py --sanity-check  # MLP must memorize 8 points
 python train_nn.py                 # standard NN on the 100-label random split
 python train_nn.py --pattern sensor --n-train 100   # 5 fixed sensors x 20 times
+python train_nn.py --pattern sensor --n-train 100 --noise 0.05   # same labels + 5% noise
 ```
 
 `generate_data.py` writes `data/heat1d_alpha0.1_seed0.npz`, the shared file
@@ -104,6 +105,18 @@ test sets are identical for both patterns. `train_sensor_idx` is ordered
 one reading per sensor at a time: `train_sensor_idx[:50]` keeps 10 times
 per sensor and is the matching 50-label set
 (`python train_nn.py --pattern sensor --n-train 50`).
+
+**Label noise.** The file stores one fixed standard-normal draw per grid
+point (`noise_z`, 10,000 values) and `noise_scale` = std(u) over the grid
+(0.2364 for α = 0.1). A noisy training label at flat index `k` and noise
+level `p` is `u_flat[k] + p * noise_scale * noise_z[k]`, so 5% noise is
+additive Gaussian with σ ≈ 0.0118. `training_labels` in `train_nn.py`
+builds these labels, and the PINN should call it with the same indices and
+level to train on identical values. The clean and noisy runs share the
+same training indices, the 1%, 5%, and 10% labels differ only by the scale
+factor, and validation and test scoring always use the clean analytical
+solution. Each run also saves the labels it trained on as `train_u` in its
+predictions file.
 
 The file also stores `alpha` and `seed`. The diffusivity is currently
 α = 0.1 (pass `--alpha` to change it); the PINN residual must use the
