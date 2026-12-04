@@ -72,6 +72,34 @@ be recorded in the experiment configuration.
    commands once the scripts are in place, and summarize the findings
    in the final report and presentation.
 
+## Reproducing the current results
+
+Install `numpy`, `matplotlib`, and `torch` (see `requirements.txt`), then:
+
+```bash
+python generate_data.py            # reference grid, checks, split, figure
+python train_nn.py --sanity-check  # MLP must memorize 8 points
+python train_nn.py                 # standard NN on the 100-label random split
+```
+
+`generate_data.py` writes `data/heat1d_alpha0.1_seed0.npz`, the shared file
+both models load. `u[i, j]` is the temperature at `(x[i], t[j])`, and every
+split array holds flat indices `k = i * 100 + j` into `x_flat`, `t_flat`,
+and `u_flat`.
+
+| Array | Size | Meaning |
+| --- | --- | --- |
+| `test_x_idx` | 10 | Held-out interior x locations (indices into `x`) |
+| `test_spatial_idx` | 1,000 | Every time at those locations |
+| `test_random_idx` | 1,000 | Random held-out points elsewhere |
+| `val_idx` | 1,000 | Validation points |
+| `train_pool_idx` | 7,000 | Remaining points, shuffled once |
+| `train_idx` | 100 | Labeled points, equal to `train_pool_idx[:100]` |
+
+The file also stores `alpha` and `seed`. The diffusivity is currently
+α = 0.1 (pass `--alpha` to change it); the PINN residual must use the
+value stored in the file.
+
 ## Evaluation plan
 
 | What we measure | How we compare the models |

@@ -1,0 +1,19 @@
+{
+  "test_random_inference_s": 0.0006177499890327454,
+  "test_random_rel_l2": 0.0030101366579047256,
+  "test_spatial_inference_s": 0.0005857918877154589,
+  "test_spatial_rel_l2": 0.004764327111780115,
+  "model": "nn",
+  "data": "data/heat1d_alpha0.1_seed0.npz",
+  "alpha": 0.1,
+  "split_seed": 0,
+  "model_seed": 0,
+  "n_train": 100,
+  "steps": 20000,
+  "lr": 0.001,
+  "hidden": 50,
+  "depth": 4,
+  "final_train_mse": 4.799071575689595e-06,
+  "best_val_mse": 2.0876309463346843e-06,
+  "train_time_s": 7.511919374810532
+}
