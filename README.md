@@ -82,7 +82,14 @@ python train_nn.py --sanity-check  # MLP must memorize 8 points
 python train_nn.py                 # standard NN on the 100-label random split
 python train_nn.py --pattern sensor --n-train 100   # 5 fixed sensors x 20 times
 python train_nn.py --pattern sensor --n-train 100 --noise 0.05   # same labels + 5% noise
+python train_nn.py --pattern sensor --n-train 100 --ic-bc        # NN + initial/boundary data
 ```
+
+`--ic-bc` adds the PINN's initial- and boundary-condition penalties to the
+NN's data loss (200 points per boundary and 200 at t = 0, redrawn every 500
+steps, unit weights) but no PDE residual. Comparing this model with the PINN
+isolates what the heat equation term contributes. Results are saved as
+`nn_icbc_<pattern>_n<n>[_noise<pct>pct]`.
 
 `generate_data.py` writes `data/heat1d_alpha0.1_seed0.npz`, the shared file
 both models load. `u[i, j]` is the temperature at `(x[i], t[j])`, and every
