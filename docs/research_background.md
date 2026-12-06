@@ -6,7 +6,7 @@ Heat transfer is an important physical process that describes how temperature ch
 
 In practical applications, obtaining temperature measurements at every spatial location and time can be expensive or impractical. Standard neural networks rely on available training data and may struggle to make accurate predictions when observations are limited.
 
-This project investigates whether incorporating physical knowledge into a neural network can improve temperature predictions under limited data conditions. Specifically, we compare a standard Neural Network (NN) with a Physics-Informed Neural Network (PINN) for solving the one-dimensional heat equation.
+This project investigates whether incorporating physical knowledge into a neural network can improve temperature predictions under limited data conditions. Specifically, we compare a standard Neural Network (NN) with a Physics-Informed Neural Network (PINN) for predicting temperature distributions governed by the one-dimensional heat equation.
 
 ## 2. Scientific Motivation
 
