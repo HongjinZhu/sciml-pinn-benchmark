@@ -10,6 +10,7 @@ network can memorize a tiny batch.
 
 import argparse
 import json
+import math
 import time
 from pathlib import Path
 
@@ -63,8 +64,8 @@ def training_labels(data, idx, noise):
     return u
 
 
-def default_name(pattern, n_train, noise):
-    name = f"nn_{pattern}_n{n_train}"
+def default_name(pattern, n_train, noise, ic_bc=False):
+    name = f"nn_{'icbc_' if ic_bc else ''}{pattern}_n{n_train}"
     return name + (f"_noise{noise * 100:g}pct" if noise else "")
 
 
@@ -72,16 +73,53 @@ def rel_l2(pred, true):
     return float(np.linalg.norm(pred - true) / np.linalg.norm(true))
 
 
-def fit(model, xt, u, steps, lr, xt_val=None, u_val=None, log_every=0):
+class InitialBoundaryLoss:
+    """The PINN's initial- and boundary-condition penalties, without the PDE.
+
+    Mirrors train_pinn.py: n_bc random times on each end of the rod with
+    target 0, n_ic random positions at t = 0 with target sin(pi x), redrawn
+    every `resample_every` steps, each term a mean squared error with unit
+    weight. Adding this to the data loss gives the NN the same initial and
+    boundary information the PINN has, so the only remaining difference
+    between the two models is the heat equation residual.
+    """
+
+    def __init__(self, seed, n_bc=200, n_ic=200, resample_every=500):
+        self.gen = torch.Generator().manual_seed(seed)
+        self.n_bc, self.n_ic, self.resample_every = n_bc, n_ic, resample_every
+        self.last = {}
+
+    def _sample(self):
+        r = lambda n: torch.rand(n, 1, generator=self.gen)
+        x_bc = torch.cat([torch.zeros(self.n_bc, 1), torch.ones(self.n_bc, 1)])
+        self.xt_bc = torch.cat([x_bc, r(2 * self.n_bc)], dim=1)
+        x_ic = r(self.n_ic)
+        self.xt_ic = torch.cat([x_ic, torch.zeros(self.n_ic, 1)], dim=1)
+        self.u_ic = torch.sin(math.pi * x_ic)
+
+    def __call__(self, model, step):
+        if (step - 1) % self.resample_every == 0:
+            self._sample()
+        bc = model(self.xt_bc).pow(2).mean()
+        ic = (model(self.xt_ic) - self.u_ic).pow(2).mean()
+        self.last = {"final_bc_mse": bc.item(), "final_ic_mse": ic.item()}
+        return bc + ic
+
+
+def fit(model, xt, u, steps, lr, xt_val=None, u_val=None, log_every=0,
+        extra_loss=None):
     """Full-batch Adam. Returns the weights with the best validation MSE
-    (or the final weights when no validation set is given)."""
+    (or the final weights when no validation set is given). `extra_loss`
+    is an optional callable (model, step) -> penalty added to the data MSE;
+    the returned training loss is the data MSE alone."""
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     loss_fn = nn.MSELoss()
     best_val, best_state = float("inf"), None
     for step in range(1, steps + 1):
         opt.zero_grad()
         loss = loss_fn(model(xt), u)
-        loss.backward()
+        total = loss if extra_loss is None else loss + extra_loss(model, step)
+        total.backward()
         opt.step()
         if xt_val is not None and (step % 100 == 0 or step == steps):
             with torch.no_grad():
@@ -116,8 +154,14 @@ def main():
     p.add_argument("--n-train", type=int, default=100)
     p.add_argument("--noise", type=float, default=0.0,
                    help="label noise level as a fraction of std(u), e.g. 0.05")
+    p.add_argument("--ic-bc", action="store_true",
+                   help="also penalize initial- and boundary-condition error, "
+                        "as the PINN does (no PDE residual)")
+    p.add_argument("--n-bc", type=int, default=200, help="points per boundary")
+    p.add_argument("--n-ic", type=int, default=200)
+    p.add_argument("--resample-every", type=int, default=500)
     p.add_argument("--name", default=None,
-                   help="default nn_<pattern>_n<n-train>[_noise<pct>pct]")
+                   help="default nn_[icbc_]<pattern>_n<n-train>[_noise<pct>pct]")
     p.add_argument("--steps", type=int, default=20_000)
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--hidden", type=int, default=50)
@@ -131,7 +175,8 @@ def main():
         sanity_check(data, args)
         return
 
-    name = args.name or default_name(args.pattern, args.n_train, args.noise)
+    name = args.name or default_name(args.pattern, args.n_train, args.noise,
+                                     args.ic_bc)
     train_idx = training_indices(data, args.pattern, args.n_train)
 
     torch.manual_seed(args.seed)
@@ -142,9 +187,11 @@ def main():
     print(f"training on {len(u_train)} labels, validating on {len(u_val)}")
 
     model = MLP(args.hidden, args.depth)
+    extra = (InitialBoundaryLoss(args.seed, args.n_bc, args.n_ic,
+                                 args.resample_every) if args.ic_bc else None)
     start = time.perf_counter()
     train_mse, val_mse = fit(model, xt_train, u_train, args.steps, args.lr,
-                             xt_val, u_val, log_every=2000)
+                             xt_val, u_val, log_every=2000, extra_loss=extra)
     train_time = time.perf_counter() - start
 
     export, metrics = {}, {}
@@ -175,6 +222,10 @@ def main():
     )
     if args.pattern == "sensor":
         metrics["sensor_x"] = data["x"][data["sensor_x_idx"]].tolist()
+    metrics["ic_bc"] = args.ic_bc
+    if args.ic_bc:
+        metrics.update(n_bc=args.n_bc, n_ic=args.n_ic,
+                       resample_every=args.resample_every, **extra.last)
     metrics.update(
         model="nn", pattern=args.pattern, data=str(args.data),
         alpha=float(data["alpha"]),
