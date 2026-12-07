@@ -21,7 +21,7 @@ For additional research background, motivation, and literature review, see [Rese
 
 ## 2. Repository Structure
 
-The intended repository structure after integrating all team contributions is:
+The repository is organized as follows:
 
 ```text
 sciml-pinn-benchmark/
@@ -40,7 +40,7 @@ sciml-pinn-benchmark/
 ├── results/
 │   ├── evaluation/
 │   ├── evaluation_batch/
-│   └── evaluation_batch_noise/
+│   
 ├── generate_data.py
 ├── train_nn.py
 ├── train_pinn.py
@@ -66,6 +66,15 @@ sciml-pinn-benchmark/
 | `README.md` | Main project overview and execution instructions |
 
 ## 3. Environment Setup
+
+Clone the GitHub repository and navigate to the project directory:
+
+```bash
+git clone https://github.com/HongjinZhu/sciml-pinn-benchmark.git
+cd sciml-pinn-benchmark
+```
+
+All subsequent commands should be executed from the repository root.
 
 ### 3.1 Software Requirements
 
