@@ -16,6 +16,7 @@ Examples (shared dataset from generate_data.py, same flags as train_nn.py)
   python train_pinn.py --pattern sensor --n-train 100                # 5 sensors, clean
   python train_pinn.py --pattern sensor --n-train 100 --noise 0.05   # same labels + 5% noise
   python train_pinn.py --pattern sensor --n-train 100 --no-data      # physics only, no labels
+  python train_pinn.py --pattern sensor --n-train 100 --alpha-pde 0.12   # misspecified physics (+20%)
 
 Generic examples
 --------
@@ -199,6 +200,10 @@ def main():
     p.add_argument("--train-keys", help="override: 'x,t,u' or 'X,u' key names for the labels")
     p.add_argument("--test-keys", help="override: 'x,t,u' or 'X,u' key names for the test set")
     p.add_argument("--alpha", type=float, help="defaults to the 'alpha' stored in --data")
+    p.add_argument("--alpha-pde", type=float,
+                   help="misspecified physics: diffusivity used ONLY in the PINN residual loss; "
+                        "labels, test targets and reported residuals keep the true alpha")
+    p.add_argument("--device", choices=("cuda", "mps", "cpu"), help="default: cuda > mps > cpu")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--width", type=int, default=50)
     p.add_argument("--depth", type=int, default=4)
@@ -231,6 +236,7 @@ def main():
     alpha = a.alpha if a.alpha is not None else (float(d["alpha"]) if "alpha" in d.files else None)
     if alpha is None:
         raise SystemExit("No 'alpha' in the file; pass --alpha.")
+    alpha_pde = a.alpha_pde if a.alpha_pde is not None else alpha     # what the residual loss believes
 
     shared = "train_sensor_idx" in d.files and "test_spatial_idx" in d.files
     eval_sets = {}
@@ -263,6 +269,8 @@ def main():
         name = a.name or f"pinn_{a.pattern}_n{a.n_train}" + (f"_noise{a.noise * 100:g}pct" if a.noise else "")
         if a.no_data and not a.name:
             name = "pinn_physics_only"
+        if a.alpha_pde is not None and not a.name:
+            name += f"_alphapde{a.alpha_pde:g}"
         out = Path(a.out_dir)
         print(f"shared dataset: pattern={a.pattern} n_train={a.n_train} noise={a.noise} labels via {label_src}")
     else:
@@ -280,14 +288,15 @@ def main():
 
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
-    device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+    device = a.device or ("cuda" if torch.cuda.is_available() else
+                          ("mps" if torch.backends.mps.is_available() else "cpu"))
     gen = torch.Generator().manual_seed(a.seed)
     out.mkdir(parents=True, exist_ok=True)
 
     xtr, ttr, utr = train
     label_noise = utr - exact(xtr, ttr, alpha)              # realised noise vs. truth
     sensors = np.unique(np.round(xtr, 8))
-    print(f"device={device} alpha={alpha} n_labels={len(xtr)} unique_x={len(sensors)} "
+    print(f"device={device} alpha={alpha} alpha_pde={alpha_pde} n_labels={len(xtr)} unique_x={len(sensors)} "
           f"label_noise_rms={np.sqrt(np.mean(label_noise ** 2)):.4g}")
 
     f32 = lambda z: torch.tensor(z, dtype=torch.float32, device=device).view(-1, 1)
@@ -305,7 +314,7 @@ def main():
         if step > 1 and (step - 1) % a.resample_every == 0:
             pts = sample_points(a, gen, device)
         opt.zero_grad(set_to_none=True)
-        L = compute_losses(model, pts, data, alpha)
+        L = compute_losses(model, pts, data, alpha_pde)
         loss = total(L, lam)
         loss.backward()
         opt.step()
@@ -318,7 +327,7 @@ def main():
     # L-BFGS fine-tune on a fixed point set; keep Adam weights if it diverges
     if a.lbfgs_iters > 0:
         pts = sample_points(a, gen, device)
-        before = total(compute_losses(model, pts, data, alpha), lam).item()
+        before = total(compute_losses(model, pts, data, alpha_pde), lam).item()
         backup = {k: v.detach().clone() for k, v in model.state_dict().items()}
         lbfgs = torch.optim.LBFGS(model.parameters(), lr=1.0, max_iter=a.lbfgs_iters,
                                   history_size=50, tolerance_grad=1e-9, tolerance_change=1e-12,
@@ -326,12 +335,12 @@ def main():
 
         def closure():
             lbfgs.zero_grad(set_to_none=True)
-            l = total(compute_losses(model, pts, data, alpha), lam)
+            l = total(compute_losses(model, pts, data, alpha_pde), lam)
             l.backward()
             return l
 
         lbfgs.step(closure)
-        L = compute_losses(model, pts, data, alpha)
+        L = compute_losses(model, pts, data, alpha_pde)
         after = total(L, lam).item()
         if not math.isfinite(after) or after > before:
             model.load_state_dict(backup)
@@ -359,7 +368,8 @@ def main():
 
     r = pde_residual(model, f32(xg), f32(tg), alpha, create_graph=False).detach().cpu().numpy().reshape(-1)
     m = {
-        "data": a.data, "seed": a.seed, "alpha": alpha, "physics_only": a.no_data,
+        "data": a.data, "seed": a.seed, "alpha": alpha, "alpha_pde": alpha_pde,
+        "alpha_pde_ratio": alpha_pde / alpha, "physics_only": a.no_data,
         "n_labels": int(len(xtr)), "n_unique_label_x": int(len(sensors)),
         "label_noise_rms": float(np.sqrt(np.mean(label_noise ** 2))),
         "rel_l2_full_grid": rel_l2(pg, ug),
@@ -369,6 +379,9 @@ def main():
         "final_losses": {k: v for k, v in hist[-1].items() if k not in ("step", "phase")},
         "args": vars(a),
     }
+    if alpha_pde != alpha:     # residual under the (wrong) diffusivity the model was trained with
+        rp = pde_residual(model, f32(xg), f32(tg), alpha_pde, create_graph=False).detach().cpu().numpy()
+        m["residual_rms_grid_alpha_pde"] = float(np.sqrt(np.mean(rp ** 2)))
     if data is not None:
         nv = float(np.mean(label_noise ** 2))
         m["data_mse_over_noise_var"] = m["final_losses"]["data"] / nv if nv > 1e-12 else None
