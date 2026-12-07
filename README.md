@@ -8,6 +8,13 @@ few fixed locations. We ask whether incorporating the heat equation
 improves accuracy when measurements are scarce and whether it helps the
 model predict temperatures at unobserved locations.
 
+## Documentation
+
+Additional project documentation is available in the `docs/` directory:
+
+- [Research Background and Motivation](docs/research_background.md): Research problem, scientific motivation, research questions, objectives, and related work.
+- [Reproducibility Guide](docs/reproducibility_guide.md): Detailed environment setup, dataset generation, training configurations, experimental design, evaluation procedures, sensitivity analysis, and reproducibility limitations.
+
 ## Benchmark setup
 
 We model heat diffusion along a one-dimensional rod with constant thermal
