@@ -146,14 +146,49 @@ The main comparison is whether the PINN lowers prediction error at small
 label budgets and at unobserved locations, and how any gains relate to
 the PDE residual and runtime.
 
+## IC/BC ablation across label budgets (single seed)
+
+NN + IC/BC was run for every clean label budget and pattern, so each core
+comparison has all three models. Each configuration was run once.
+
+```bash
+python train_nn.py --pattern random --n-train 50 --ic-bc   # also 100 500 1000
+python train_nn.py --pattern sensor --n-train 50 --ic-bc
+```
+
+Relative L₂ error at the held-out locations:
+
+| Labels | NN | NN + IC/BC | PINN |
+| --- | --- | --- | --- |
+| Random, 50 | 1.19e-02 | 3.17e-03 | 1.93e-04 |
+| Random, 100 | 3.15e-03 | 2.61e-03 | 1.66e-04 |
+| Random, 500 | 1.36e-03 | 1.35e-03 | 1.60e-04 |
+| Random, 1000 | 1.97e-03 | 1.55e-03 | 1.70e-04 |
+| Sensor, 50 | 1.01e-01 | 8.19e-04 | 1.79e-04 |
+| Sensor, 100 | 4.87e-02 | 1.05e-03 | 2.05e-04 |
+
+With random labels, initial and boundary data help about 4× at 50 labels
+and at most 1.3× from 100 labels on; the PDE residual accounts for the
+remaining 8–16× gap to the PINN. With sensor labels the split is reversed:
+initial and boundary data cut the NN's error by about 50–120×, and the PDE
+residual adds another 5×. The same pattern holds on the random test set
+(random labels: NN + IC/BC 2.95e-03, 2.67e-03, 1.38e-03, 1.72e-03 for
+50–1000 labels).
+
+The PINN column uses the original CUDA runs. The sensitivity tables below
+use an Apple MPS rerun of the 100-sensor-label PINN (1.77e-04 instead of
+2.05e-04), which shows the size of run-to-run variation. The NN + IC/BC
+runs for 100 sensor labels (clean and 5% noise) were trained on CPU and
+the other NN + IC/BC runs on CUDA.
+
 ## Sensitivity experiments (single seed)
 
-Both experiments below use 100 labels, the fixed test sets, model seed 0,
+The experiments below use 100 labels, the fixed test sets, model seed 0,
 and the default PINN settings. Each configuration was run once, so they
 show trends, not statistically tested differences. Errors are relative L₂
 against the analytical solution with the true α = 0.1. The PINN runs were
-trained on Apple MPS; the α ratio 1× row is a same-device rerun of the
-correct-α PINN and matches the original results.
+trained on Apple MPS unless noted; the α ratio 1× row is a same-device
+rerun of the correct-α PINN and is close to the original results.
 
 ### Misspecified physics
 
@@ -177,18 +212,41 @@ Relative L₂ error at the held-out locations:
 | 1.2× | 5.01e-02 | 5.34e-02 |
 | 2× | 2.01e-01 | 2.16e-01 |
 | NN (labels only) | 4.87e-02 | 3.15e-03 |
-| NN + IC/BC | 1.05e-03 | — |
+| NN + IC/BC | 1.05e-03 | 2.61e-03 |
 
 ![PINN test error vs. diffusivity error](figures/misspecified_alpha.png)
 
 A 10% error in α raises the PINN's test error by about two orders of
 magnitude. With sensor labels the PINN is still about 2× better than the
 plain NN at ±10% and roughly even with it at ±20%, while the NN with
-initial and boundary data beats every misspecified PINN. With random
+initial and boundary data beats every misspecified PINN for both label
+patterns. With random
 labels the plain NN is already about 9× better than the PINN at ±10%. The
 error grows with time (about 7% at t = 1 for ±10%), and the data loss is
 the largest loss term after training: at unit weights, 100 labels do not
 override the wrong equation.
+
+### Misspecified physics × data loss weight
+
+To test whether trusting the labels more offsets a wrong equation, the
+1.1× sensor-label run was repeated with a larger data weight (CUDA; the
+λ_data = 1 run is the MPS run from the table above). The names avoid the
+patterns the two summary scripts read.
+
+```bash
+python train_pinn.py --pattern sensor --n-train 100 --alpha-pde 0.11 --lam-data 10 \
+    --name pinn_misspec1.1x_sensor_n100_lamdata10   # also 100
+```
+
+Relative L₂ error at the held-out locations, α in residual = 1.1× true α:
+
+| λ_data = 1 | λ_data = 10 | λ_data = 100 | NN | NN + IC/BC | PINN, correct α |
+| --- | --- | --- | --- | --- | --- |
+| 2.56e-02 | 1.41e-02 | 7.26e-03 | 4.87e-02 | 1.05e-03 | 1.77e-04 |
+
+A larger data weight reduces the damage, by about 3.5× at λ_data = 100,
+but does not remove it: the error stays about 7× above the NN with
+initial and boundary data and about 40× above the correct-α PINN.
 
 ### Data loss weight × label noise
 
@@ -198,7 +256,7 @@ boundary, and initial weights stay at 1.
 ```bash
 python train_pinn.py --pattern sensor --n-train 100 --noise 0.05 --lam-data 10 \
     --name pinn_sensor_n100_noise5pct_lamdata10   # names: pinn_sensor_n100[_noise<p>pct]_lamdata<w>
-python train_nn.py --pattern sensor --n-train 100 --noise 0.1
+python train_nn.py --pattern sensor --n-train 100 --noise 0.1           # add --ic-bc for NN + IC/BC
 python summarize_lamdata_noise.py  # table + figures/lamdata_noise.png
 ```
 
@@ -208,14 +266,17 @@ Relative L₂ error at the held-out locations:
 | --- | --- | --- | --- | --- | --- | --- |
 | 0% | 1.45e-04 | 1.77e-04 | 1.98e-04 | 8.74e-04 | 4.87e-02 | 1.05e-03 |
 | 5% | 2.29e-04 | 1.47e-03 | 6.57e-03 | 1.38e-02 | 1.40e-01 | 7.15e-03 |
-| 10% | 4.31e-04 | 2.88e-03 | 1.31e-02 | 2.94e-02 | 1.65e-01 | not run |
+| 10% | 4.31e-04 | 2.88e-03 | 1.31e-02 | 2.94e-02 | 1.65e-01 | 1.34e-02 |
 
 ![PINN test error vs. data loss weight](figures/lamdata_noise.png)
 
 With noisy labels, a smaller data weight is better: at 5% noise, lowering
 λ_data from 1 to 0.1 cuts the error about 6×, close to the clean-label
 level, and λ_data = 100 is about 10× worse than λ_data = 1. Every PINN
-configuration still beats the plain NN by at least 5×. This ranking
+configuration still beats the plain NN by at least 5×. Against the NN
+with initial and boundary data the margin depends on the weight: with
+noisy labels the PINN is about 5× better at λ_data = 1, even at
+λ_data = 10, and about 2× worse at λ_data = 100. This ranking
 depends on the physics being correct and complete: here the equation with
 its initial and boundary conditions already determines the solution, so
 trusting the labels less costs nothing. The misspecified-α experiment
