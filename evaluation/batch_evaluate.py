@@ -66,6 +66,8 @@ def collect_run(path, include_noise=False, include_quick=False):
         excluded.append("missing initialization seed")
     if noise is None:
         excluded.append("missing noise level")
+    if kind == "pinn" and any(tag in stem for tag in ("_alphapde", "_lamdata")):
+        excluded.append("PINN parameter sensitivity run, not the main baseline")
     if kind == "nn" and m.get("ic_bc", False):
         excluded.append("optional NN initial/boundary-constraint variant")
     if kind == "pinn" and m.get("physics_only", False):
@@ -128,7 +130,11 @@ def main():
                         help="Folder containing all *_metrics.json files, including subfolders")
     parser.add_argument("--out-dir", type=Path, default=Path("results/evaluation_batch"))
     parser.add_argument('--figures-dir', type=Path, default=Path("figures"), help="Directory to save figures")
-    parser.add_argument("--include-noise", action="store_true", help="Also compare noise experiments")
+    parser.add_argument("--include-noise", action="store_true", help="Also compare noisy labeled runs")
+    parser.add_argument("--no-physics-only", action="store_true",
+                        help="Omit the zero-label physics-only baseline from tables and plots")
+    parser.add_argument("--include-sensitivity", action="store_true",
+                        help="Export an extra CSV of incorrect-diffusivity and data-weight experiments")
     parser.add_argument("--include-quick", action="store_true", help="Also include short/smoke runs")
     args = parser.parse_args()
 
@@ -197,6 +203,70 @@ def main():
     csv_write(args.out_dir / "matched_pairs.csv", paired, paired_fields)
     csv_write(args.out_dir / "unmatched_runs.csv", unmatched,
               ["name", "kind", "pattern", "n_train", "reason", "metrics_file"])
+    physics_runs = [r for r in runs if r["name"] == "pinn_physics_only"]
+    physics = None
+    if physics_runs and not args.no_physics_only:
+        candidate = physics_runs[0]
+        raw = json.loads(Path(candidate["metrics_file"]).read_text(encoding="utf-8"))
+        if raw.get("physics_only") is True and raw.get("args", {}).get("no_data") is True:
+            physics = candidate
+        else:
+            print("WARNING: pinn_physics_only exists but does not confirm no-data training; omitted")
+
+    comparison_fields = ["run", "model", "labeled_observations", "sampling_pattern",
+                         "physics_only", "noise", "random_test_relative_l2",
+                         "spatial_test_relative_l2", "pde_residual_l2_norm_grid",
+                         "training_time_s", "training_device"]
+    core_rows = []
+    if physics is not None:
+        core_rows.append({
+            "run": physics["name"], "model": "PINN (physics only)",
+            "labeled_observations": 0, "sampling_pattern": "not applicable",
+            "physics_only": True, "noise": 0.0,
+            "random_test_relative_l2": physics["test_random_rel_l2"],
+            "spatial_test_relative_l2": physics["test_spatial_rel_l2"],
+            "pde_residual_l2_norm_grid": physics["pde_residual_l2"],
+            "training_time_s": physics["training_time_s"],
+            "training_device": json.loads(Path(physics["metrics_file"]).read_text(encoding="utf-8")).get("device", ""),
+        })
+    for pair in paired:
+        for kind, prefix in (("NN", "nn"), ("PINN", "pinn")):
+            run_name = pair[f"{prefix}_name"]
+            run = next(r for r in runs if r["name"] == run_name)
+            device = json.loads(Path(run["metrics_file"]).read_text(encoding="utf-8")).get("device", "CPU" if kind == "NN" else "")
+            core_rows.append({
+                "run": run_name, "model": kind, "labeled_observations": pair["n_train"],
+                "sampling_pattern": pair["pattern"], "physics_only": False,
+                "noise": pair["noise"], "random_test_relative_l2": run["test_random_rel_l2"],
+                "spatial_test_relative_l2": run["test_spatial_rel_l2"],
+                "pde_residual_l2_norm_grid": run["pde_residual_l2"] if kind == "PINN" else "",
+                "training_time_s": run["training_time_s"], "training_device": device,
+            })
+    csv_write(args.out_dir / "core_comparison_with_physics_only.csv", core_rows, comparison_fields)
+    if physics is not None:
+        csv_write(args.out_dir / "physics_only_baseline.csv", [core_rows[0]], comparison_fields)
+
+    if args.include_sensitivity:
+        sensitivity_rows = []
+        for run in runs:
+            if run["kind"] != "pinn" or not any(k in run["name"] for k in ("_alphapde", "_lamdata")):
+                continue
+            raw = json.loads(Path(run["metrics_file"]).read_text(encoding="utf-8"))
+            original_args = raw.get("args", {})
+            sensitivity_rows.append({
+                "run": run["name"],
+                "experiment_type": "PDE diffusivity" if "_alphapde" in run["name"] else "data loss weight and noise",
+                "sampling_pattern": run["pattern"], "n_labels": run["n_train"],
+                "noise": run["noise"], "true_alpha": run["alpha"],
+                "pde_alpha": raw.get("alpha_pde", original_args.get("alpha_pde", run["alpha"])),
+                "lambda_data": original_args.get("lam_data", 1),
+                "random_test_relative_l2": run["test_random_rel_l2"],
+                "spatial_test_relative_l2": run["test_spatial_rel_l2"],
+            })
+        csv_write(args.out_dir / "supplementary_sensitivity_experiments.csv", sensitivity_rows,
+                  ["run", "experiment_type", "sampling_pattern", "n_labels", "noise",
+                   "true_alpha", "pde_alpha", "lambda_data",
+                   "random_test_relative_l2", "spatial_test_relative_l2"])
 
     groups = defaultdict(list)
     for pair in paired:
@@ -211,12 +281,18 @@ def main():
             continue
         path = args.figures_dir / (f"data_efficiency_{_clean_name(pattern)}_noise{noise:g}"
                             f"_seed{seed}_{_clean_name(Path(dataset).stem or 'data')}.png")
+        zero_error = None
+        if (physics is not None and abs(noise) < 1e-12
+                and physics["alpha"] == alpha and physics["seed"] == seed
+                and physics["dataset"] == dataset):
+            zero_error = physics["test_random_rel_l2"]
         fig, _ = data_efficiency(
             counts,
             [r["nn_random_l2"] for r in obs],
             [r["pinn_random_l2"] for r in obs],
             save_path=path,
             sampling_label=f"{pattern} observations (random held-out test set)",
+            physics_only=zero_error,
         )
         plt.close(fig)
         plots += 1
@@ -225,6 +301,8 @@ def main():
     print(f"Discovered {len(runs)} NN/PINN run metric files; excluded {excluded} from core comparisons")
     print(f"Matched {len(paired)} NN/PINN experiment pairs; unmatched/ambiguous {len(unmatched)} runs")
     print(f"Saved {plots} data-efficiency figure(s)")
+    if physics is not None:
+        print("Included the physics-only PINN as a separate 0-label reference (not a matched run)")
     print(f"Review {args.out_dir / 'run_inventory.csv'} and {args.out_dir / 'matched_pairs.csv'}")
 
 if __name__ == "__main__":

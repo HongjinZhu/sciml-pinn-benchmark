@@ -1,4 +1,0 @@
-name,kind,pattern,n_train,reason,metrics_file
-nn_random_n100,nn,random,100,missing PINN,results\nn_random_n100_metrics.json
-nn_random_n50,nn,random,50,missing PINN,results\nn_random_n50_metrics.json
-nn_sensor_n50,nn,sensor,50,missing PINN,results\nn_sensor_n50_metrics.json
