@@ -9,8 +9,8 @@
   "rel_l2_full_grid": 0.0012269112208789885,
   "residual_l2_norm_grid": 0.10948799550533295,
   "residual_rms_grid": 0.001094880048185587,
-  "train_time_s": 204.80799865899985,
-  "infer_time_grid_s": 0.0009270569998989231,
+  "train_time_s": 192.897327465,
+  "infer_time_grid_s": 0.0007322080000449205,
   "device": "cuda",
   "final_losses": {
     "loss": 0.00012829371553380042,
