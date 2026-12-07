@@ -112,7 +112,9 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The current requirements file does not specify exact library versions. For improved reproducibility, record the Python and dependency versions used for the final experiments.
+The requirements file specifies the required Python libraries but does not pin exact dependency versions. Consequently, numerical results may vary across software versions and hardware platforms.
+
+The following commands can be used to record the Python version and installed dependencies:
 
 ```bash
 python --version
