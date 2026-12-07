@@ -15,7 +15,7 @@ The experiments include four model variants:
 
 All models use the shared analytical reference dataset and common evaluation splits to support consistent comparisons.
 
-A total of 17 training experiments have been completed. The evaluation outputs must be regenerated using the latest training artifacts and verified after repository integration.
+A total of 17 training experiments have been completed, including nine NN-based experiments and eight PINN experiments. All experiments use a  shared analytical reference dataset and consistent evaluation splits.
 
 For additional research background, motivation, and literature review, see [Research Background](research_background.md).
 
