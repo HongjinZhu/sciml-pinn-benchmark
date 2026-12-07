@@ -1,0 +1,4 @@
+model,pattern,n_train,physics_only,test_random_relative_l2,test_spatial_relative_l2,pde_residual_l2_norm_grid,training_time_s,inference_time_reported_s,inference_time_scope,device
+NN,sensor,100,False,0.021733411296125906,0.04865693347987235,28.44341295160118,20.037177541000005,0.00035956900001110625,"1,000 random test points",cpu
+PINN,sensor,100,False,0.0002540170240412743,0.00020494171303711152,0.0636315643787384,200.3452253150001,0.0008093989999906626,"10,000 full-grid points",cuda
+PINN (physics only),not applicable,0,True,0.0001609286989462953,0.00011399268449131915,0.059825651347637177,171.09427921700012,0.0009705469999516936,"10,000 full-grid points",cuda

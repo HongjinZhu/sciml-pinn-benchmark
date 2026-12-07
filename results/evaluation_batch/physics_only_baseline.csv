@@ -1,0 +1,2 @@
+run,model,labeled_observations,sampling_pattern,physics_only,noise,random_test_relative_l2,spatial_test_relative_l2,pde_residual_l2_norm_grid,training_time_s,training_device
+pinn_physics_only,PINN (physics only),0,not applicable,True,0.0,0.0001609286989462953,0.00011399268449131915,0.059825651347637177,171.09427921700012,cuda
