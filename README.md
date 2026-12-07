@@ -145,3 +145,78 @@ of predicted and analytical temperatures at the same evaluation points.
 The main comparison is whether the PINN lowers prediction error at small
 label budgets and at unobserved locations, and how any gains relate to
 the PDE residual and runtime.
+
+## Sensitivity experiments (single seed)
+
+Both experiments below use 100 labels, the fixed test sets, model seed 0,
+and the default PINN settings. Each configuration was run once, so they
+show trends, not statistically tested differences. Errors are relative L₂
+against the analytical solution with the true α = 0.1. The PINN runs were
+trained on Apple MPS; the α ratio 1× row is a same-device rerun of the
+correct-α PINN and matches the original results.
+
+### Misspecified physics
+
+`--alpha-pde` changes the diffusivity in the PINN residual loss only. The
+labels, the test targets, and the reported residual keep the true α.
+
+```bash
+python train_pinn.py --pattern sensor --n-train 100 --alpha-pde 0.11   # also random; 0.05 0.08 0.09 0.1 0.12 0.2
+python summarize_misspec.py        # table + figures/misspecified_alpha.png
+```
+
+Relative L₂ error at the held-out locations:
+
+| α in residual / true α | Sensor labels | Random labels |
+| --- | --- | --- |
+| 0.5× | 1.46e-01 | 1.54e-01 |
+| 0.8× | 5.52e-02 | 5.85e-02 |
+| 0.9× | 2.70e-02 | 2.88e-02 |
+| 1× | 1.77e-04 | 1.66e-04 |
+| 1.1× | 2.56e-02 | 2.73e-02 |
+| 1.2× | 5.01e-02 | 5.34e-02 |
+| 2× | 2.01e-01 | 2.16e-01 |
+| NN (labels only) | 4.87e-02 | 3.15e-03 |
+| NN + IC/BC | 1.05e-03 | — |
+
+![PINN test error vs. diffusivity error](figures/misspecified_alpha.png)
+
+A 10% error in α raises the PINN's test error by about two orders of
+magnitude. With sensor labels the PINN is still about 2× better than the
+plain NN at ±10% and roughly even with it at ±20%, while the NN with
+initial and boundary data beats every misspecified PINN. With random
+labels the plain NN is already about 9× better than the PINN at ±10%. The
+error grows with time (about 7% at t = 1 for ±10%), and the data loss is
+the largest loss term after training: at unit weights, 100 labels do not
+override the wrong equation.
+
+### Data loss weight × label noise
+
+Sensor labels with 0%, 5%, and 10% noise; λ_data varies while the PDE,
+boundary, and initial weights stay at 1.
+
+```bash
+python train_pinn.py --pattern sensor --n-train 100 --noise 0.05 --lam-data 10 \
+    --name pinn_sensor_n100_noise5pct_lamdata10   # names: pinn_sensor_n100[_noise<p>pct]_lamdata<w>
+python train_nn.py --pattern sensor --n-train 100 --noise 0.1
+python summarize_lamdata_noise.py  # table + figures/lamdata_noise.png
+```
+
+Relative L₂ error at the held-out locations:
+
+| Label noise | λ_data = 0.1 | λ_data = 1 | λ_data = 10 | λ_data = 100 | NN | NN + IC/BC |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0% | 1.45e-04 | 1.77e-04 | 1.98e-04 | 8.74e-04 | 4.87e-02 | 1.05e-03 |
+| 5% | 2.29e-04 | 1.47e-03 | 6.57e-03 | 1.38e-02 | 1.40e-01 | 7.15e-03 |
+| 10% | 4.31e-04 | 2.88e-03 | 1.31e-02 | 2.94e-02 | 1.65e-01 | not run |
+
+![PINN test error vs. data loss weight](figures/lamdata_noise.png)
+
+With noisy labels, a smaller data weight is better: at 5% noise, lowering
+λ_data from 1 to 0.1 cuts the error about 6×, close to the clean-label
+level, and λ_data = 100 is about 10× worse than λ_data = 1. Every PINN
+configuration still beats the plain NN by at least 5×. This ranking
+depends on the physics being correct and complete: here the equation with
+its initial and boundary conditions already determines the solution, so
+trusting the labels less costs nothing. The misspecified-α experiment
+shows the opposite case. λ_data = 0.1 was the smallest weight tested.

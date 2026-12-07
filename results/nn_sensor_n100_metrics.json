@@ -1,8 +1,12 @@
 {
-  "test_random_inference_s": 0.0004482078365981579,
-  "test_random_rel_l2": 0.04558566097612838,
-  "test_spatial_inference_s": 0.00040504103526473045,
-  "test_spatial_rel_l2": 0.03649914827267294,
+  "test_random_inference_s": 0.00035956900001110625,
+  "test_random_rel_l2": 0.021733411296125906,
+  "test_spatial_inference_s": 0.00029271400001107395,
+  "test_spatial_rel_l2": 0.04865693347987234,
+  "noise": 0.0,
+  "noise_sigma": 0.0,
+  "train_label_rel_l2": 0.0,
+  "train_fit_rel_l2_clean": 0.0005675048923142829,
   "sensor_x": [
     0.16161616161616163,
     0.33333333333333337,
@@ -10,6 +14,7 @@
     0.6666666666666667,
     0.8282828282828284
   ],
+  "ic_bc": false,
   "model": "nn",
   "pattern": "sensor",
   "data": "data/heat1d_alpha0.1_seed0.npz",
@@ -19,9 +24,13 @@
   "n_train": 100,
   "steps": 20000,
   "lr": 0.001,
+  "lbfgs_iters": 500,
+  "lbfgs_kept": true,
+  "selection": "final_weights",
+  "device": "cpu",
   "hidden": 50,
   "depth": 4,
-  "final_train_mse": 4.078723918610194e-07,
-  "best_val_mse": 0.00037345552118495107,
-  "train_time_s": 7.859019082970917
+  "final_train_mse": 8.81648674067037e-08,
+  "final_val_mse": 0.00016995961777865887,
+  "train_time_s": 20.037177541000005
 }
