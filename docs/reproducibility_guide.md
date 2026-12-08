@@ -156,48 +156,46 @@ Training and inference times should be interpreted as descriptive measurements r
 
 The benchmark uses the one-dimensional heat equation:
 
-$$
-\frac{\partial u}{\partial t}
-=
-\alpha \frac{\partial^2 u}{\partial x^2}
-$$
+```math
+\frac{\partial u}{\partial t} = \alpha \frac{\partial^2 u}{\partial x^2}
+```
 
 where:
 
-- $u(x,t)$ represents temperature.
-- $x$ represents spatial position.
-- $t$ represents time.
-- $\alpha$ represents thermal diffusivity.
+- `u(x,t)` represents temperature.
+- `x` represents spatial position.
+- `t` represents time.
+- `α` represents thermal diffusivity.
 
 The spatial and temporal domains are:
 
-$$
+```math
 x \in [0,1], \qquad t \in [0,1]
-$$
+```
 
 The true thermal diffusivity is:
 
-$$
+```math
 \alpha = 0.1
-$$
+```
 
 The initial condition is:
 
-$$
-u(x,0)=\sin(\pi x)
-$$
+```math
+u(x,0) = \sin(\pi x)
+```
 
 The boundary conditions are:
 
-$$
-u(0,t)=u(1,t)=0
-$$
+```math
+u(0,t) = u(1,t) = 0
+```
 
 The analytical solution is:
 
-$$
-u(x,t)=e^{-\alpha\pi^2t}\sin(\pi x)
-$$
+```math
+u(x,t) = e^{-\alpha\pi^2t}\sin(\pi x)
+```
 
 The analytical solution provides the ground-truth temperatures used for dataset generation and model evaluation.
 
@@ -338,62 +336,49 @@ The L-BFGS fine-tuning stage is retained only when it does not worsen the traini
 
 ### 6.2 Model Training Objectives
 
+#### Standard Neural Network
+
 The standard NN minimizes the mean squared error between predicted temperatures and labeled observations.
 
-$$
-\mathcal{L}_{NN}=\mathcal{L}_{data}
-$$
+```math
+\mathcal{L}_{\mathrm{NN}} = \mathcal{L}_{\mathrm{data}}
+```
+
+#### Neural Network with Initial and Boundary Conditions
 
 The NN + IC/BC model additionally incorporates initial and boundary condition penalties.
 
-$$
-\mathcal{L}_{NN+IC/BC}
-=
-\mathcal{L}_{data}
-+
-\mathcal{L}_{IC}
-+
-\mathcal{L}_{BC}
-$$
+```math
+\mathcal{L}_{\mathrm{NN+IC/BC}} = \mathcal{L}_{\mathrm{data}} + \mathcal{L}_{\mathrm{IC}} + \mathcal{L}_{\mathrm{BC}}
+```
+
+This model does not incorporate the PDE residual loss.
+
+#### Physics-Informed Neural Network
 
 The supervised PINN incorporates the governing PDE residual together with the data, initial condition, and boundary condition losses.
 
-$$
-\mathcal{L}_{PINN}
-=
-\lambda_{data}\mathcal{L}_{data}
-+
-\lambda_{PDE}\mathcal{L}_{PDE}
-+
-\lambda_{IC}\mathcal{L}_{IC}
-+
-\lambda_{BC}\mathcal{L}_{BC}
-$$
+```math
+\mathcal{L}_{\mathrm{PINN}} = \lambda_{\mathrm{data}}\mathcal{L}_{\mathrm{data}} + \lambda_{\mathrm{PDE}}\mathcal{L}_{\mathrm{PDE}} + \lambda_{\mathrm{IC}}\mathcal{L}_{\mathrm{IC}} + \lambda_{\mathrm{BC}}\mathcal{L}_{\mathrm{BC}}
+```
 
 The PDE residual is defined as:
 
-$$
-r(x,t)
-=
-\frac{\partial \hat{u}}{\partial t}
--
-\alpha
-\frac{\partial^2\hat{u}}{\partial x^2}
-$$
+```math
+r(x,t) = \frac{\partial \hat{u}}{\partial t} - \alpha \frac{\partial^2 \hat{u}}{\partial x^2}
+```
 
 Automatic differentiation is used to calculate the derivatives required by the governing equation.
 
+#### Physics-Only PINN
+
 The physics-only PINN excludes the labeled data loss.
 
-$$
-\mathcal{L}_{physics-only}
-=
-\lambda_{PDE}\mathcal{L}_{PDE}
-+
-\lambda_{IC}\mathcal{L}_{IC}
-+
-\lambda_{BC}\mathcal{L}_{BC}
-$$
+```math
+\mathcal{L}_{\mathrm{physics-only}} = \lambda_{\mathrm{PDE}}\mathcal{L}_{\mathrm{PDE}} + \lambda_{\mathrm{IC}}\mathcal{L}_{\mathrm{IC}} + \lambda_{\mathrm{BC}}\mathcal{L}_{\mathrm{BC}}
+```
+
+All active loss weights are set to 1.0 in the baseline experiments. The sensitivity experiments vary the data-loss weight or the thermal diffusivity used in the PDE residual.
 
 ### 6.3 Physics Constraint Configuration
 
@@ -789,11 +774,9 @@ All experiments use one model random seed per configuration.
 
 Relative L2 error measures the difference between the predicted temperatures and the analytical reference solution.
 
-$$
-\text{Relative L2 Error}
-=
-\frac{\|\hat{u}-u\|_2}{\|u\|_2}
-$$
+```math
+\text{Relative L2 Error} = \frac{\|\hat{u}-u\|_2}{\|u\|_2}
+```
 
 Lower values indicate more accurate temperature predictions.
 
@@ -821,11 +804,9 @@ The PDE residual L2 norm and root mean square (RMS) residual are different quant
 
 For N evaluation points:
 
-$$
-\text{Residual RMS}
-=
-\frac{\text{Residual L2 Norm}}{\sqrt{N}}
-$$
+```math
+\text{Residual RMS} = \frac{\text{Residual L2 Norm}}{\sqrt{N}}
+```
 
 For the 10,000-point reference grid, the L2 norm is 100 times the RMS residual.
 
@@ -1044,7 +1025,7 @@ The following spatial relative L2 errors are reported for experiments using 100 
 | NN + IC/BC | 0.1051% | 0.7153% | 1.3355% |
 | PINN | 0.0205% | 0.1476% | 0.2881% |
 
-For the clean fixed-sensor benchmark, the PINN achieves approximately 237 times lower spatial error than the standard NN.
+For the clean fixed-sensor benchmark, the standard NN spatial error is approximately 237 times the PINN spatial error.
 
 The NN + IC/BC model demonstrates that initial and boundary condition constraints substantially improve prediction accuracy. Incorporating the PDE residual further improves accuracy.
 
