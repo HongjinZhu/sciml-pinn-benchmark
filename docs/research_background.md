@@ -614,7 +614,7 @@ The sensitivity experiments demonstrate that PINN performance depends on the acc
 
 Incorrect thermal diffusivity can substantially increase prediction errors, reducing or reversing the advantages of the PINN over data-driven alternatives.
 
-For the combined sensitivity experiments, increasing the data-loss weight partially compensates for incorrectly specified thermal diffusivity.
+For the tested combined sensitivity configurations, increasing the data-loss weight can partially compensate for incorrectly specified thermal diffusivity.
 
 However, increasing the data-loss weight does not completely eliminate the error introduced by incorrect physical assumptions.
 
@@ -647,7 +647,7 @@ Future research may investigate:
 
 The results demonstrate that accurate and complete physical knowledge can substantially reduce dependence on labeled temperature observations.
 
-For the selected benchmark, incorporating the governing heat equation improves prediction accuracy, spatial generalization, noise robustness, and physical consistency.
+For the selected benchmark, incorporating the correctly specified governing heat equation improves prediction accuracy, spatial generalization, noise robustness, and physical consistency under the tested baseline conditions.
 
 However, the sensitivity experiments also show that the reliability of physics-informed learning depends on the accuracy of the assumed physical model and the balance between observed data and physical constraints.
 
