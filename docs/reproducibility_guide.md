@@ -2,30 +2,35 @@
 
 ## 1. Overview
 
-This guide describes how to reproduce the experiments conducted for the CISC889 project, "NN vs. PINN for the 1D Heat Equation."
+This guide describes how to reproduce the experiments conducted for the CISC889 Scientific Machine Learning project, "NN vs. PINN for the 1D Heat Equation: Effects of Data Scarcity and Spatial Generalization."
 
-The project compares a standard Neural Network (NN) and a Physics-Informed Neural Network (PINN) under different amounts and spatial distributions of labeled temperature observations.
+The project investigates how the amount and spatial distribution of labeled temperature observations affect the prediction accuracy, spatial generalization, noise robustness, and physical consistency of neural network models.
 
-The experiments include four model variants:
+Four model variants are evaluated:
 
 - Standard Neural Network (NN).
 - Neural Network with initial and boundary condition constraints (NN + IC/BC).
 - Physics-Informed Neural Network (PINN).
 - Physics-only PINN without labeled temperature observations.
 
-All models use the shared analytical reference dataset and common evaluation splits to support consistent comparisons.
+All models use a shared analytical reference dataset and consistent evaluation splits.
 
-The original benchmark comprises 17 runs. The final integrated repository expands it to 52 saved training metrics files: eight standard NN, eight NN + IC/BC, 35 supervised PINN, and one physics-only PINN.
+The experimental study includes:
 
-The extended experiments examine noise robustness, initial and boundary condition constraints across label budgets, thermal diffusivity misspecification, and data-loss weight sensitivity.
+- 25 core experimental configurations.
+- 23 additional PINN sensitivity configurations.
+- 48 distinct experimental configurations in total.
+- 52 saved training metrics files, including four baseline-configuration reruns.
 
-The final three-model comparison contains eight supervised scenarios (24 rows) and one physics-only baseline. Sensitivity runs and same-configuration reruns are reported separately.
+The sensitivity experiments investigate thermal diffusivity misspecification, data-loss weighting, observation noise, and the interaction between incorrect physics and data-loss weighting.
 
-For additional research background, motivation, and literature review, see [Research Background](research_background.md).
+For additional research motivation and literature review, see [Research Background](research_background.md).
+
+---
 
 ## 2. Repository Structure
 
-The principal repository files and documentation are organized as follows. Individual training artifacts are omitted for brevity.
+The principal repository files and directories are organized as follows. Individual training artifacts are omitted for brevity.
 
 ```text
 sciml-pinn-benchmark/
@@ -44,41 +49,36 @@ sciml-pinn-benchmark/
 ├── results/
 │   ├── evaluation/
 │   ├── evaluation_batch/
-│   └── [training metrics, checkpoints, predictions and histories]
+│   └── [training artifacts]
 ├── generate_data.py
 ├── train_nn.py
 ├── train_pinn.py
-├── summarize_lamdata_noise.py
 ├── summarize_misspec.py
+├── summarize_lamdata_noise.py
 ├── requirements.txt
 └── README.md
 ```
 
-The `docs/` directory contains the project documentation to be included in the final submission.
-
 | File or Directory | Description |
 | --- | --- |
-| `data/` | Shared reference dataset and evaluation splits |
+| `data/` | Analytical reference dataset and evaluation splits |
 | `docs/` | Research background and reproducibility documentation |
-| `evaluation/` | Individual, batch, and extended evaluation utilities |
-| `figures/` | Reference and experimental visualizations |
-| `results/` | Saved training artifacts and evaluation outputs |
+| `evaluation/` | Evaluation metrics, comparison scripts, and plotting utilities |
+| `figures/` | Generated experimental visualizations |
+| `results/` | Model checkpoints, predictions, metrics, and evaluation outputs |
 | `generate_data.py` | Generates and verifies the analytical dataset |
-| `train_nn.py` | Trains standard NN and NN + IC/BC variants |
-| `train_pinn.py` | Trains supervised, physics-only, and sensitivity PINN variants |
-| `evaluation/evaluate.py` | Individual matched experiment evaluation |
-| `evaluation/batch_evaluate.py` | Standard matched evaluation and supplementary sensitivity inventory |
-| `evaluation/extended_evaluate.py` | Three-model comparisons and extended visualizations |
-| `evaluation/metrics.py` | Evaluation metric implementations |
-| `evaluation/plots.py` | Visualization utilities |
-| `summarize_misspec.py` | Thermal diffusivity sensitivity analysis |
-| `summarize_lamdata_noise.py` | Data-loss weight and noise sensitivity analysis |
-| `requirements.txt` | Required Python libraries |
+| `train_nn.py` | Trains standard NN and NN + IC/BC models |
+| `train_pinn.py` | Trains supervised, physics-only, and sensitivity PINN models |
+| `summarize_misspec.py` | Summarizes thermal diffusivity sensitivity experiments |
+| `summarize_lamdata_noise.py` | Summarizes data-loss weight and noise sensitivity experiments |
+| `requirements.txt` | Required Python dependencies |
 | `README.md` | Main project overview and execution instructions |
+
+---
 
 ## 3. Environment Setup
 
-Clone the GitHub repository and navigate to the project directory:
+### 3.1 Clone the Repository
 
 ```bash
 git clone https://github.com/HongjinZhu/sciml-pinn-benchmark.git
@@ -87,23 +87,21 @@ cd sciml-pinn-benchmark
 
 All subsequent commands should be executed from the repository root.
 
-### 3.1 Software Requirements
+### 3.2 Software Requirements
 
-The project is implemented in Python using the following libraries:
+The project is implemented in Python using the following principal libraries:
 
-- NumPy: Numerical operations and dataset generation.
-- PyTorch: Neural network implementation, training, and automatic differentiation.
-- Matplotlib: Visualization of temperatures, prediction errors, and model performance.
+- NumPy: Numerical computation and dataset generation.
+- PyTorch: Neural network implementation, optimization, and automatic differentiation.
+- Matplotlib: Scientific visualization and experimental comparisons.
 
-### 3.2 Create a Virtual Environment
-
-From the repository root, create a virtual environment:
+### 3.3 Create a Virtual Environment
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the environment.
+Activate the virtual environment.
 
 For Windows PowerShell:
 
@@ -117,46 +115,108 @@ For Linux or macOS:
 source .venv/bin/activate
 ```
 
-### 3.3 Install Dependencies
+### 3.4 Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-The requirements file specifies the required Python libraries but does not pin exact dependency versions. Consequently, numerical results may vary across software versions and hardware platforms.
-
-The following commands can be used to record the Python version and installed dependencies:
+The Python version and installed dependencies can be recorded using:
 
 ```bash
 python --version
 pip freeze
 ```
 
-The training scripts automatically select CUDA, MPS, or CPU depending on hardware availability.
+The dependency versions are not explicitly pinned in `requirements.txt`. Numerical results may therefore vary across software versions and hardware platforms.
 
-The original standard NN experiments were executed using CPU, while the original PINN experiments were executed using CUDA.
+### 3.5 Hardware Requirements
 
-The extended experiments also use Apple MPS and CUDA. The saved metrics report the following training devices:
+The training scripts automatically select an available computational device, including CUDA, Apple MPS, or CPU.
 
-- Standard NN: CPU and MPS.
-- NN + IC/BC: CPU and CUDA.
-- PINN: CUDA and MPS.
+The saved experiments were conducted using the following devices:
 
-Refer to the individual experiment metrics files for the actual training device.
+| Model | Training Devices |
+| --- | --- |
+| Standard NN | CPU and Apple MPS |
+| NN + IC/BC | CPU and CUDA |
+| PINN | CUDA and Apple MPS |
 
-## 4. Dataset Generation
+Refer to the individual metrics files for the actual training device.
 
-The dataset is generated using the analytical solution of the one-dimensional heat equation.
+GPU acceleration is recommended for PINN training because computing PDE residuals requires automatic differentiation.
+
+Training and inference times should be interpreted as descriptive measurements rather than controlled hardware-independent comparisons.
+
+---
+
+## 4. Benchmark and Dataset Generation
+
+### 4.1 Governing Equation
+
+The benchmark uses the one-dimensional heat equation:
+
+```math
+\frac{\partial u}{\partial t} = \alpha \frac{\partial^2 u}{\partial x^2}
+```
+
+where:
+
+- `u(x,t)` represents temperature.
+- `x` represents spatial position.
+- `t` represents time.
+- `α` represents thermal diffusivity.
+
+The spatial and temporal domains are:
+
+```math
+x \in [0,1], \qquad t \in [0,1]
+```
+
+The true thermal diffusivity is:
+
+```math
+\alpha = 0.1
+```
+
+The initial condition is:
+
+```math
+u(x,0) = \sin(\pi x)
+```
+
+The boundary conditions are:
+
+```math
+u(0,t) = u(1,t) = 0
+```
+
+The analytical solution is:
+
+```math
+u(x,t) = e^{-\alpha\pi^2t}\sin(\pi x)
+```
+
+The analytical solution provides the ground-truth temperatures used for dataset generation and model evaluation.
+
+### 4.2 Generate the Dataset
 
 No external dataset is required.
 
-Run the following command from the repository root:
+Run:
 
 ```bash
 python generate_data.py
 ```
 
-### 4.1 Default Dataset Configuration
+The script generates:
+
+- `data/heat1d_alpha0.1_seed0.npz`
+- `figures/reference_profiles.png`
+
+The script also verifies the initial condition, boundary conditions, temperature decay, and dataset partitioning.
+
+### 4.3 Default Dataset Configuration
 
 | Parameter | Value |
 | --- | --- |
@@ -169,20 +229,9 @@ python generate_data.py
 | Dataset random seed | 0 |
 | Default labeled observations | 100 |
 | Number of fixed sensors | 5 |
-| Observations per sensor | 20 |
+| Default observations per sensor | 20 |
 
-### 4.2 Dataset Outputs
-
-The data generation script produces:
-
-- `data/heat1d_alpha0.1_seed0.npz`
-- `figures/reference_profiles.png`
-
-The dataset contains spatial and temporal coordinates, analytical temperature values, thermal diffusivity, random seed, training indices, validation indices, test indices, and noise information.
-
-The script also verifies the initial condition, boundary conditions, temperature decay, and dataset partitioning.
-
-### 4.3 Dataset Splits
+### 4.4 Dataset Splits
 
 | Dataset Component | Number of Samples |
 | --- | ---: |
@@ -192,19 +241,21 @@ The script also verifies the initial condition, boundary conditions, temperature
 | Random test set | 1,000 |
 | Spatial test set | 1,000 |
 
-The spatial test set contains all temporal observations at 10 held-out interior spatial locations.
+The spatial test set contains all 100 temporal observations at 10 held-out interior spatial locations.
 
-These locations are excluded from labeled training data, allowing the models to be evaluated on spatial generalization.
+These locations are excluded from labeled training observations, allowing the models to be evaluated on spatial generalization.
 
-The same validation and test sets are used across random and fixed-sensor experiments.
+The same validation and test sets are used across the matched experiments.
+
+---
 
 ## 5. Training Data Configurations
 
 ### 5.1 Random Sampling
 
-Labeled observations are selected from the shared training pool.
+Labeled temperature observations are selected from the shared training pool.
 
-The completed random observation budgets are:
+The following observation budgets are evaluated:
 
 - 50 observations.
 - 100 observations.
@@ -227,57 +278,49 @@ The approximate sensor locations are:
 
 The completed fixed-sensor observation budgets are:
 
-| Labeled Observations | Observations per Sensor |
-| --- | --- |
+| Total Observations | Observations per Sensor |
+| --- | ---: |
 | 50 | 10 |
 | 100 | 20 |
 
-The sensor observations are selected from the shared training pool and do not overlap with held-out spatial locations.
-
-Larger fixed-sensor budgets require changes to the dataset generation configuration and must respect the available training points at each sensor.
+Sensor observations are selected from the shared training pool and do not overlap with the held-out spatial test locations.
 
 ### 5.3 Noisy Observations
 
-The dataset stores fixed Gaussian noise values that can be applied to the labeled training observations.
+The dataset contains fixed Gaussian noise values that can be applied to labeled training observations.
 
-A noise level of 0.05 represents Gaussian noise scaled by 5% of the standard deviation of the reference temperature field.
+The noise level is defined relative to the standard deviation of the analytical temperature field.
 
-For the default dataset, the standard deviation of the reference temperature field is approximately 0.2364. Therefore, the Gaussian noise standard deviation at the 5% noise level is approximately 0.0118.
-
-The completed noisy experiments use 100 labeled observations collected from five fixed sensors.
-
-The extended benchmark includes the following noise configurations:
+The following noise configurations are evaluated using 100 fixed-sensor observations:
 
 | Noise Level | Approximate Noise Standard Deviation |
-| --- | --- |
+| --- | ---: |
 | 0% | 0 |
 | 5% | 0.0118 |
 | 10% | 0.0236 |
 
-The data-loss weight sensitivity experiments also evaluate clean, 5%, and 10% noisy observations.
+All matched models use the same labeled observation indices and noise realizations.
 
-All models use the same training indices and noise values when configured with matching parameters.
+Noise is applied only to training observations. Validation and test evaluations use the clean analytical solution.
 
-Validation and test evaluation always use the clean analytical solution.
+---
 
-## 6. Standard Neural Network Training
+## 6. Model Architecture and Training Configuration
 
-The standard NN uses a multilayer perceptron to predict temperature from spatial and temporal coordinates.
+All model variants use the same multilayer perceptron architecture, initialization strategy, and optimizer schedule.
 
-The model is trained by minimizing mean squared error between predicted temperatures and labeled training observations.
-
-The NN implementation uses the same network architecture, initialization strategy, and optimizer schedule as the PINN.
-
-### 6.1 Default Training Configuration
+### 6.1 Shared Architecture and Optimization
 
 | Parameter | Value |
 | --- | --- |
-| Input features | Spatial coordinate x and time t |
+| Input features | Spatial position x and time t |
 | Output | Predicted temperature |
 | Hidden layers | 4 |
 | Neurons per hidden layer | 50 |
-| Activation function | Tanh |
-| Initialization | Xavier normal weights and zero biases |
+| Hidden activation function | Tanh |
+| Output activation | Linear |
+| Weight initialization | Xavier normal |
+| Bias initialization | Zero |
 | Primary optimizer | Adam |
 | Initial learning rate | 0.001 |
 | Adam training steps | 20,000 |
@@ -286,25 +329,101 @@ The NN implementation uses the same network architecture, initialization strateg
 | Learning-rate decay interval | 5,000 Adam steps |
 | Fine-tuning optimizer | L-BFGS |
 | Maximum L-BFGS iterations | 500 |
-| Loss function | Mean squared error |
+| L-BFGS line search | Strong Wolfe |
 | Model random seed | 0 |
-| Training device | Automatically selected |
 
 The L-BFGS fine-tuning stage is retained only when it does not worsen the training objective.
 
-The original standard NN runs used CPU. Extended standard NN and IC/BC experiments also use MPS or CUDA, as recorded in the metrics files.
+### 6.2 Model Training Objectives
 
-### 6.2 Sanity Check
+#### Standard Neural Network
 
-Before training, verify that the model can memorize a small set of eight observations.
+The standard NN minimizes the mean squared error between predicted temperatures and labeled observations.
+
+```math
+\mathcal{L}_{\mathrm{NN}} = \mathcal{L}_{\mathrm{data}}
+```
+
+#### Neural Network with Initial and Boundary Conditions
+
+The NN + IC/BC model additionally incorporates initial and boundary condition penalties.
+
+```math
+\mathcal{L}_{\mathrm{NN+IC/BC}} = \mathcal{L}_{\mathrm{data}} + \mathcal{L}_{\mathrm{IC}} + \mathcal{L}_{\mathrm{BC}}
+```
+
+This model does not incorporate the PDE residual loss.
+
+#### Physics-Informed Neural Network
+
+The supervised PINN incorporates the governing PDE residual together with the data, initial condition, and boundary condition losses.
+
+```math
+\mathcal{L}_{\mathrm{PINN}} = \lambda_{\mathrm{data}}\mathcal{L}_{\mathrm{data}} + \lambda_{\mathrm{PDE}}\mathcal{L}_{\mathrm{PDE}} + \lambda_{\mathrm{IC}}\mathcal{L}_{\mathrm{IC}} + \lambda_{\mathrm{BC}}\mathcal{L}_{\mathrm{BC}}
+```
+
+The PDE residual is defined as:
+
+```math
+r(x,t) = \frac{\partial \hat{u}}{\partial t} - \alpha \frac{\partial^2 \hat{u}}{\partial x^2}
+```
+
+Automatic differentiation is used to calculate the derivatives required by the governing equation.
+
+#### Physics-Only PINN
+
+The physics-only PINN excludes the labeled data loss.
+
+```math
+\mathcal{L}_{\mathrm{physics-only}} = \lambda_{\mathrm{PDE}}\mathcal{L}_{\mathrm{PDE}} + \lambda_{\mathrm{IC}}\mathcal{L}_{\mathrm{IC}} + \lambda_{\mathrm{BC}}\mathcal{L}_{\mathrm{BC}}
+```
+
+All active loss weights are set to 1.0 in the baseline experiments. The sensitivity experiments vary the data-loss weight or the thermal diffusivity used in the PDE residual.
+
+### 6.3 Physics Constraint Configuration
+
+| Parameter | Value |
+| --- | --- |
+| Interior collocation points | 10,000 |
+| Initial condition points | 200 |
+| Boundary condition points | 200 per boundary |
+| Resampling interval | 500 Adam steps |
+| Default data-loss weight | 1.0 |
+| Default PDE-loss weight | 1.0 |
+| Default initial condition loss weight | 1.0 |
+| Default boundary condition loss weight | 1.0 |
+
+The NN + IC/BC model uses the initial and boundary condition constraints without the PDE residual.
+
+The types and counts of initial and boundary constraints match those used by the PINN, although the sampled coordinates need not be identical.
+
+---
+
+## 7. Reproducing the Core Experiments
+
+Use a separate working copy of the repository when retraining models to avoid overwriting the committed experimental artifacts.
+
+### 7.1 Training Pipeline Checks
+
+The standard NN provides a sanity check that verifies whether the model can learn a small set of observations.
 
 ```bash
 python train_nn.py --sanity-check
 ```
 
-This check is intended to verify the basic learning capability of the network before running the full experiments.
+A shorter PINN training configuration is available to verify the PINN training pipeline.
 
-### 6.3 Random Observation Experiments
+```bash
+python train_pinn.py --quick --name pinn_smoke_test --out-dir smoke_results
+```
+
+The quick configuration uses 2,000 Adam steps and a maximum of 100 L-BFGS iterations.
+
+These checks are intended for pipeline validation and are not included in the final experimental results.
+
+### 7.2 Standard Neural Network
+
+#### Random Sampling
 
 ```bash
 python train_nn.py --pattern random --n-train 50
@@ -313,38 +432,27 @@ python train_nn.py --pattern random --n-train 500
 python train_nn.py --pattern random --n-train 1000
 ```
 
-### 6.4 Fixed-Sensor Experiments
+#### Fixed-Sensor Sampling
 
 ```bash
 python train_nn.py --pattern sensor --n-train 50
 python train_nn.py --pattern sensor --n-train 100
 ```
 
-### 6.5 Noisy Observation Experiments
+#### Noisy Observations
 
 ```bash
 python train_nn.py --pattern sensor --n-train 100 --noise 0.05
 python train_nn.py --pattern sensor --n-train 100 --noise 0.1
 ```
 
-### 6.6 NN + IC/BC Ablation Experiments
+These commands reproduce the eight standard NN configurations.
 
-The optional `--ic-bc` flag adds initial and boundary condition penalties to the standard NN data loss without introducing the PDE residual loss.
+### 7.3 NN + IC/BC Ablation Experiments
 
-The additional constraints use the following configuration:
+The `--ic-bc` flag adds initial and boundary condition penalties without introducing the PDE residual loss.
 
-| Parameter | Value |
-| --- | --- |
-| Boundary points | 200 per boundary |
-| Initial condition points | 200 |
-| Resampling interval | 500 steps |
-| Initial condition loss weight | 1.0 |
-| Boundary condition loss weight | 1.0 |
-| PDE residual loss | Not included |
-
-The types and counts of initial and boundary constraints match those used by the PINN, although the sampled coordinates need not be identical.
-
-The completed random observation ablation experiments can be reproduced using:
+#### Random Sampling
 
 ```bash
 python train_nn.py --pattern random --n-train 50 --ic-bc
@@ -353,119 +461,29 @@ python train_nn.py --pattern random --n-train 500 --ic-bc
 python train_nn.py --pattern random --n-train 1000 --ic-bc
 ```
 
-The fixed-sensor ablation experiments can be reproduced using:
+#### Fixed-Sensor Sampling
 
 ```bash
 python train_nn.py --pattern sensor --n-train 50 --ic-bc
 python train_nn.py --pattern sensor --n-train 100 --ic-bc
 ```
 
-The noisy ablation experiments can be reproduced using:
+#### Noisy Observations
 
 ```bash
 python train_nn.py --pattern sensor --n-train 100 --noise 0.05 --ic-bc
 python train_nn.py --pattern sensor --n-train 100 --noise 0.1 --ic-bc
 ```
 
-These experiments help investigate the contribution of initial and boundary conditions separately from the additional PDE residual constraint.
+These commands reproduce the eight NN + IC/BC configurations.
 
-The output files use the `nn_icbc_` prefix.
+The ablation experiments isolate the contribution of initial and boundary conditions from the additional PDE residual constraint.
 
-### 6.7 Training Outputs
+The saved experiment names use the `nn_icbc_` prefix.
 
-The NN training script saves model checkpoints, prediction arrays, and evaluation metrics in the `results/` directory.
+### 7.4 Supervised PINN Experiments
 
-For example, the random experiment with 100 observations produces:
-
-```text
-results/
-├── nn_random_n100_model.pt
-├── nn_random_n100_predictions.npz
-└── nn_random_n100_metrics.json
-```
-
-The clean NN + IC/BC experiment produces:
-
-```text
-results/
-├── nn_icbc_sensor_n100_model.pt
-├── nn_icbc_sensor_n100_predictions.npz
-└── nn_icbc_sensor_n100_metrics.json
-```
-
-Noisy experiments include `_noise5pct` or `_noise10pct` in their experiment names.
-
-The metrics files record training configuration, prediction errors, training time, inference time, and validation performance.
-
-## 7. Physics-Informed Neural Network Training
-
-The PINN uses a multilayer perceptron with additional physics-based constraints derived from the heat equation.
-
-The total training loss includes:
-
-- Data loss.
-- PDE residual loss.
-- Boundary condition loss.
-- Initial condition loss.
-
-Automatic differentiation is used to calculate the derivatives required by the governing equation.
-
-### 7.1 Default Training Configuration
-
-| Parameter | Value |
-| --- | --- |
-| Input features | Spatial coordinate x and time t |
-| Output | Predicted temperature |
-| Hidden layers | 4 |
-| Neurons per hidden layer | 50 |
-| Activation function | Tanh |
-| Initialization | Xavier normal weights and zero biases |
-| Primary optimizer | Adam |
-| Initial learning rate | 0.001 |
-| Adam training steps | 20,000 |
-| Learning-rate scheduler | StepLR |
-| Learning-rate decay factor | 0.5 |
-| Learning-rate decay interval | 5,000 Adam steps |
-| Fine-tuning optimizer | L-BFGS |
-| Maximum L-BFGS iterations | 500 |
-| Interior collocation points | 10,000 |
-| Boundary points | 200 per boundary |
-| Initial condition points | 200 |
-| Resampling interval | 500 steps |
-| Data loss weight | 1.0 |
-| PDE loss weight | 1.0 |
-| Boundary loss weight | 1.0 |
-| Initial condition loss weight | 1.0 |
-| Model random seed | 0 |
-| Training device | Automatically selected |
-
-The NN and PINN share the same architecture, initialization strategy, and optimizer schedule.
-
-The main differences are their training objectives and the additional physics-based sampling used by the PINN.
-
-The original PINN experiments used CUDA. Extended PINN experiments use CUDA or Apple MPS, as recorded in the metrics files.
-
-### 7.2 Quick Training Check
-
-A shorter training configuration is available to check whether the PINN training pipeline runs successfully.
-
-```bash
-python train_pinn.py --quick --name pinn_smoke_test
-```
-
-This configuration uses 2,000 Adam steps and a maximum of 100 L-BFGS iterations.
-
-It is intended for testing the pipeline rather than reporting final experimental results.
-
-The separate experiment name prevents the quick training outputs from overwriting the full training results.
-
-To keep smoke-test artifacts outside the final experiment inventory, use:
-
-```bash
-python train_pinn.py --quick --name pinn_smoke_test --out-dir smoke_results
-```
-
-### 7.3 Random Observation Experiments
+#### Random Sampling
 
 ```bash
 python train_pinn.py --pattern random --n-train 50
@@ -474,48 +492,67 @@ python train_pinn.py --pattern random --n-train 500
 python train_pinn.py --pattern random --n-train 1000
 ```
 
-### 7.4 Fixed-Sensor Experiments
+#### Fixed-Sensor Sampling
 
 ```bash
 python train_pinn.py --pattern sensor --n-train 50
 python train_pinn.py --pattern sensor --n-train 100
 ```
 
-### 7.5 Noisy Observation Experiment
+#### Noisy Observations
 
 ```bash
 python train_pinn.py --pattern sensor --n-train 100 --noise 0.05
 ```
 
-The 10% noise PINN used in the extended three-model comparison is generated as part of the data-loss weight sensitivity experiments described in Section 7.8.
+The PINN configuration with 10% noise and a unit data-loss weight is generated as part of the sensitivity experiments described in Section 8.
 
-### 7.6 Physics-Only Experiment
+Its saved experiment name is:
 
-The PINN also supports training without using labeled temperature observations in the training loss.
-
-```bash
-python train_pinn.py --no-data
+```text
+pinn_sensor_n100_noise10pct_lamdata1
 ```
 
-The physics-only experiment uses:
+Together, these experiments provide eight supervised PINN configurations for the core comparison.
+
+### 7.5 Physics-Only PINN
+
+The physics-only PINN is trained without labeled temperature observations.
+
+```bash
+python train_pinn.py --pattern sensor --n-train 100 --no-data
+```
+
+The training objective contains:
 
 - PDE residual loss.
 - Initial condition loss.
 - Boundary condition loss.
 
-The data loss is excluded.
+The shared dataset is loaded for benchmark information and evaluation. However, labeled temperature observations do not contribute to the training loss.
 
-The shared dataset is still loaded to provide benchmark information and evaluation data. However, labeled temperature observations do not contribute to the training objective.
+Although the metrics file may record the number of loaded observations, the actual number of labeled observations used in the training objective is zero.
 
-Although the metrics file may record the number of loaded observations, the actual number of labeled observations used in the physics-only training loss is zero.
+The default experiment name is:
 
-This experiment investigates the contribution of known physical constraints without supervised temperature measurements.
+```text
+pinn_physics_only
+```
 
-The default experiment name is `pinn_physics_only`.
+### 7.6 Training Outputs
 
-### 7.7 Training Outputs
+Training outputs are saved in the `results/` directory.
 
-For the random experiment with 100 labeled observations, the PINN training script produces:
+For example, a standard NN trained using 100 random observations produces:
+
+```text
+results/
+├── nn_random_n100_model.pt
+├── nn_random_n100_predictions.npz
+└── nn_random_n100_metrics.json
+```
+
+A PINN trained using 100 random observations produces:
 
 ```text
 results/
@@ -525,17 +562,23 @@ results/
 └── pinn_random_n100_history.json
 ```
 
-The output files contain the trained model, predictions, evaluation metrics, and training loss history.
+The saved artifacts include model checkpoints, predictions, experimental configurations, evaluation metrics, and PINN training histories.
 
-### 7.8 Extended PINN Sensitivity Experiments
+Noisy experiments include `_noise5pct` or `_noise10pct` in their experiment names.
 
-The extended experiments investigate the sensitivity of the PINN to incorrect physical parameters, observation noise, and changes in the relative weighting of the data loss.
+---
 
-#### 7.8.1 Thermal Diffusivity Misspecification
+## 8. Reproducing PINN Sensitivity Experiments
 
-The true thermal diffusivity of the analytical reference dataset remains 0.1.
+The sensitivity experiments investigate the effect of incorrect physical assumptions and different data-loss weights.
 
-The following diffusivity values are used in the PINN training residual:
+All sensitivity experiments use 100 labeled observations and model random seed 0.
+
+### 8.1 Thermal Diffusivity Misspecification
+
+The analytical reference dataset retains the true thermal diffusivity of 0.1.
+
+The thermal diffusivity used in the PINN training residual is deliberately varied.
 
 | PDE Diffusivity | Relative to True Diffusivity |
 | --- | --- |
@@ -547,23 +590,19 @@ The following diffusivity values are used in the PINN training residual:
 | 0.12 | 1.2x |
 | 0.20 | 2.0x |
 
-Each configuration is evaluated using 100 labeled observations under both random and fixed-sensor sampling.
+Each value is evaluated using both random and fixed-sensor sampling.
 
-This produces 14 saved diffusivity sensitivity runs.
+This produces 14 saved runs, including two correctly specified baseline-configuration reruns and 12 additional distinct configurations.
 
-The `--alpha-pde` argument changes the thermal diffusivity used in the PINN training residual without changing the analytical reference dataset.
+The `--alpha-pde` argument changes the diffusivity used in the PDE residual without changing the analytical reference dataset.
 
-For example:
+Example:
 
 ```bash
 python train_pinn.py --pattern sensor --n-train 100 --alpha-pde 0.11 --name pinn_sensor_n100_alphapde0.11
 ```
 
-The 0.1 diffusivity configurations represent correctly specified physics within the sensitivity study.
-
-#### 7.8.2 Data-Loss Weight and Noise Sensitivity
-
-The data-loss weight sensitivity experiments investigate the balance between supervised observations and physics-based constraints.
+### 8.2 Data-Loss Weight and Noise Sensitivity
 
 The following data-loss weights are evaluated:
 
@@ -572,33 +611,21 @@ The following data-loss weights are evaluated:
 - 10
 - 100
 
-Each weight is evaluated using 100 fixed-sensor observations at the following noise levels:
-
-- 0%.
-- 5%.
-- 10%.
+Each weight is evaluated using 100 fixed-sensor observations at noise levels of 0%, 5%, and 10%.
 
 The remaining loss weights are retained at 1.0.
 
-This produces 12 saved data-loss weight and noise sensitivity runs.
+This produces 12 saved runs, including nine additional distinct sensitivity configurations, two baseline-configuration reruns, and the unit-weight 10% noise PINN used in the core comparison.
 
-For example:
+Example:
 
 ```bash
 python train_pinn.py --pattern sensor --n-train 100 --noise 0.05 --lam-data 10 --name pinn_sensor_n100_noise5pct_lamdata10
 ```
 
-The PINN used in the 10% noise three-model comparison is:
+### 8.3 Combined Diffusivity and Data-Loss Weight Experiments
 
-```text
-pinn_sensor_n100_noise10pct_lamdata1
-```
-
-This configuration uses a unit data-loss weight and is reused from the sensitivity experiments.
-
-#### 7.8.3 Combined Diffusivity and Data-Loss Weight Experiments
-
-Two additional experiments investigate whether increasing the data-loss weight can compensate for misspecified physics.
+Two additional experiments investigate whether increasing the data-loss weight can compensate for incorrect physical assumptions.
 
 The PDE diffusivity is set to 0.11, corresponding to a 10% overestimation of the true diffusivity.
 
@@ -606,14 +633,15 @@ The evaluated data-loss weights are 10 and 100.
 
 ```bash
 python train_pinn.py --pattern sensor --n-train 100 --alpha-pde 0.11 --lam-data 10 --name pinn_misspec1.1x_sensor_n100_lamdata10
+
 python train_pinn.py --pattern sensor --n-train 100 --alpha-pde 0.11 --lam-data 100 --name pinn_misspec1.1x_sensor_n100_lamdata100
 ```
 
-#### 7.8.4 Reproducing All Sensitivity Experiments
+### 8.4 Reproducing All Saved Sensitivity Runs
 
-The following Python snippet launches all 28 additional PINN sensitivity configurations using their saved experiment naming conventions.
+The following Python script reproduces all 28 saved sensitivity runs using their experiment naming conventions.
 
-Save the snippet as `reproduce_sensitivity.py` in the repository root.
+Save the script as `reproduce_sensitivity.py` in the repository root.
 
 ```python
 import subprocess
@@ -627,7 +655,7 @@ def run(*args):
     )
 
 
-# 14 thermal diffusivity sensitivity runs.
+# Thermal diffusivity sensitivity: 14 saved runs.
 # The true reference diffusivity remains 0.1.
 
 for pattern in ("random", "sensor"):
@@ -640,7 +668,7 @@ for pattern in ("random", "sensor"):
         )
 
 
-# 12 data-loss weight and noise sensitivity runs.
+# Data-loss weight and noise sensitivity: 12 saved runs.
 
 for noise in (0, 0.05, 0.1):
     tag = f"_noise{noise * 100:g}pct" if noise else ""
@@ -655,7 +683,7 @@ for noise in (0, 0.05, 0.1):
         )
 
 
-# 2 combined diffusivity and data-loss weight experiments.
+# Combined diffusivity and data-loss weight: 2 saved runs.
 
 for weight in (10, 100):
     run(
@@ -675,23 +703,23 @@ python reproduce_sensitivity.py
 
 These are full training experiments and may require substantial computational resources.
 
-Use a separate working copy of the repository to prevent overwriting the committed experimental artifacts.
+The 28 saved sensitivity runs include:
 
-The expected artifact directory for the evaluation and summary scripts is `results/`.
+- 23 additional distinct experimental configurations.
+- Four baseline-configuration reruns.
+- One unit-weight 10% noise PINN used in the core comparison.
 
-The sensitivity configurations using the correct diffusivity or unit data-loss weight may repeat baseline configurations under different experiment names. They should not be interpreted as independent random-seed trials.
+Baseline-configuration reruns are not independent random-seed trials.
 
-The training commands use automatic device selection rather than enforcing the original training hardware.
+---
 
-The 10% noise PINN is generated by the data-loss weight sweep and should not be counted again as an additional saved experiment.
+## 9. Experimental Design and Inventory
 
-## 8. Experimental Comparison
+### 9.1 Core Experimental Comparison
 
-The original 17-run benchmark was extended to support comparisons among three supervised model variants across eight experimental scenarios, together with a physics-only baseline and additional sensitivity studies.
+The core comparison evaluates three supervised model variants across eight experimental scenarios, together with a physics-only PINN baseline.
 
-### 8.1 Primary Three-Model Comparison
-
-| Sampling Pattern | Labeled Observations | Noise | Standard NN | NN + IC/BC | PINN |
+| Sampling Pattern | Labeled Observations | Noise | NN | NN + IC/BC | PINN |
 | --- | ---: | ---: | --- | --- | --- |
 | Random | 50 | 0% | Yes | Yes | Yes |
 | Random | 100 | 0% | Yes | Yes | Yes |
@@ -701,139 +729,124 @@ The original 17-run benchmark was extended to support comparisons among three su
 | Fixed sensor | 100 | 0% | Yes | Yes | Yes |
 | Fixed sensor | 100 | 5% | Yes | Yes | Yes |
 | Fixed sensor | 100 | 10% | Yes | Yes | Yes |
-| Physics-only | 0 | 0% | - | - | Yes |
+| Physics-only | 0 | N/A | — | — | Yes |
 
-The extended comparison includes 24 supervised model entries and one physics-only reference, producing 25 comparison rows.
+The core comparison contains 24 supervised configurations and one physics-only baseline.
 
-The 10% noise PINN is reused from the unit data-loss weight sensitivity experiment.
-
-### 8.2 Complete Experiment Inventory
-
-The final integrated repository contains 52 saved training metrics files.
+### 9.2 Additional Distinct Sensitivity Configurations
 
 | Experiment Category | Count |
 | --- | ---: |
+| Thermal diffusivity misspecification | 12 |
+| Data-loss weight and noise sensitivity | 9 |
+| Combined diffusivity and data-loss weighting | 2 |
+| Total additional configurations | 23 |
+
+### 9.3 Complete Experiment Inventory
+
+| Experiment Category | Count |
+| --- | ---: |
+| Core experimental configurations | 25 |
+| Additional distinct sensitivity configurations | 23 |
+| Total distinct experimental configurations | 48 |
+| Baseline-configuration reruns | 4 |
+| Total saved training metrics files | 52 |
+
+The 52 saved training metrics files consist of:
+
+| Model Category | Saved Metrics Files |
+| --- | ---: |
 | Standard NN | 8 |
 | NN + IC/BC | 8 |
-| Original supervised PINN | 7 |
+| Supervised PINN | 35 |
 | Physics-only PINN | 1 |
-| Thermal diffusivity sensitivity PINN | 14 |
-| Data-loss weight and noise sensitivity PINN | 12 |
-| Combined diffusivity and data-loss weight PINN | 2 |
-| **Total** | **52** |
+| Total | 52 |
 
-The 52 saved metrics files include:
+The distinction between 48 experimental configurations and 52 saved metrics files accounts for baseline configurations repeated under different experiment names.
 
-- Eight standard NN runs.
-- Eight NN + IC/BC runs.
-- Thirty-five supervised PINN runs.
-- One physics-only PINN run.
+All experiments use one model random seed per configuration.
 
-The sensitivity experiments are analyzed separately from the standard matched comparisons.
+---
 
-All saved configurations use the analytical reference dataset with true diffusivity 0.1 and model random seed 0.
+## 10. Evaluation Metrics
 
-The diffusivity misspecification experiments deliberately vary the PDE coefficient used during training.
+### 10.1 Prediction Accuracy
 
-## 9. Evaluation Metrics
+Relative L2 error measures the difference between the predicted temperatures and the analytical reference solution.
 
-The evaluation utilities are located in the `evaluation/` directory.
+```math
+\text{Relative L2 Error} = \frac{\|\hat{u}-u\|_2}{\|u\|_2}
+```
 
-| Metric | Purpose |
-| --- | --- |
-| Relative L2 error | Measures prediction accuracy against the analytical solution |
-| Temporal relative L2 error | Measures prediction accuracy at individual time steps |
-| Spatial generalization error | Measures accuracy at held-out spatial locations |
-| PDE residual L2 norm | Measures physical consistency with the governing equation |
-| Training time | Measures computational cost during training |
-| Inference time | Measures computational cost during prediction |
+Lower values indicate more accurate temperature predictions.
 
-### 9.1 Prediction Accuracy
+Relative L2 errors are stored as fractions in the metrics files. Multiply these values by 100 to express them as percentages.
 
-Relative L2 error is used as the primary prediction accuracy metric.
+### 10.2 Spatial Generalization
 
-Relative L2 error = ||u_pred - u_true||₂ / ||u_true||₂
-
-Lower values indicate predictions that are closer to the analytical reference solution.
-
-Relative L2 errors are stored as fractions in the metrics files. Multiply these values by 100 to express the errors as percentages.
-
-### 9.2 Temporal Accuracy
-
-Temporal relative L2 error measures prediction accuracy at each time step using the held-out spatial locations.
-
-### 9.3 Spatial Generalization
-
-Spatial generalization error measures prediction accuracy at the 10 held-out spatial locations across all time steps.
+Spatial relative L2 error evaluates prediction accuracy at 10 held-out spatial locations across all 100 time steps.
 
 These locations are excluded from labeled training observations.
 
-### 9.4 Physical Consistency
+### 10.3 Temporal Accuracy
+
+Temporal relative L2 error measures prediction accuracy at each time step across the held-out spatial locations.
+
+### 10.4 Physical Consistency
 
 The PDE residual L2 norm measures how closely the predicted temperature field satisfies the governing heat equation.
 
-For consistent comparisons, PDE residuals should be evaluated using the same coordinates and residual definition for all models.
+Physical consistency is evaluated on the full reference grid containing 10,000 points.
+
+Lower PDE residual values indicate stronger consistency with the governing equation.
 
 The PDE residual L2 norm and root mean square (RMS) residual are different quantities.
 
-For a grid containing N evaluation points:
+For N evaluation points:
 
-PDE residual RMS = PDE residual L2 norm / sqrt(N)
+```math
+\text{Residual RMS} = \frac{\text{Residual L2 Norm}}{\sqrt{N}}
+```
 
 For the 10,000-point reference grid, the L2 norm is 100 times the RMS residual.
 
 For the diffusivity misspecification experiments, physical consistency is evaluated against the true governing equation using thermal diffusivity 0.1.
 
-### 9.5 Computational Efficiency
+### 10.5 Computational Cost
 
-Training and inference times are recorded in the experimental metrics.
+Training and inference times are recorded in the saved experimental metrics.
 
-The original NN and PINN experiments used CPU and CUDA, respectively. Extended experiments also use Apple MPS and CUDA.
+However, the experiments use different training devices and inference workloads.
 
-Refer to the device field in each training metrics file for the actual hardware used.
+Therefore, these measurements are descriptive and should not be interpreted as controlled computational efficiency comparisons.
 
-The individual evaluation CSV also reports inference times over different numbers of points:
+---
 
-- NN: 1,000 random-test points.
-- PINN: 10,000 full-grid points.
+## 11. Reproducing Evaluation Results
 
-Therefore, reported runtimes should be interpreted as descriptive measurements rather than controlled computational performance comparisons.
+The evaluation pipeline supports individual comparisons, standard batch evaluation, extended three-model comparisons, and sensitivity analysis.
 
-## 10. Running the Evaluation
+The committed model checkpoints, predictions, and metrics can be used to regenerate the reported evaluation results without retraining all models.
 
-The evaluation pipeline supports individual comparisons, standard batch comparisons, extended three-model comparisons, and sensitivity analysis.
+### 11.1 Individual Experiment Evaluation
 
-All commands should be executed from the repository root using the final training scripts, model checkpoints, predictions, and metrics.
-
-The saved training artifacts can be used to regenerate the evaluation results without retraining all models.
-
-### 10.1 Individual Experiment Evaluation
-
-The `evaluation/evaluate.py` script evaluates a matched NN and PINN experiment.
-
-For example, the clean fixed-sensor experiment with 100 labeled observations can be evaluated using:
+The following command evaluates the clean fixed-sensor experiment with 100 labeled observations, together with the physics-only reference.
 
 ```bash
-python evaluation/evaluate.py --nn results/nn_sensor_n100_predictions.npz --pinn results/pinn_sensor_n100_predictions.npz --nn-model results/nn_sensor_n100_model.pt --out-dir results/evaluation/sensor_n100 --figures-dir figures/sensor_n100
+python evaluation/evaluate.py --nn results/nn_sensor_n100_predictions.npz --pinn results/pinn_sensor_n100_predictions.npz --physics-only results/pinn_physics_only_predictions.npz --nn-model results/nn_sensor_n100_model.pt --out-dir results/evaluation/sensor_n100 --figures-dir figures/sensor_n100
 ```
 
-The evaluation script:
+The evaluation script generates:
 
-- Loads the shared analytical reference dataset.
-- Supports the different NN and PINN prediction file formats.
-- Validates the shared test indices or coordinates.
-- Checks matching experimental conditions.
-- Calculates random-test relative L2 error.
-- Calculates spatial-test relative L2 error.
-- Calculates temporal relative L2 error.
-- Reconstructs full-grid NN predictions when the NN checkpoint is provided.
-- Calculates the NN full-grid PDE residual L2 norm.
-- Loads the saved PINN full-grid PDE residual when available.
-- Generates comparison figures and a CSV summary.
+- Random-test relative L2 error.
+- Spatial-test relative L2 error.
+- Temporal relative L2 error.
+- Full-grid PDE residual measurements.
+- Temperature and error heatmaps.
+- Temporal and spatial generalization plots.
+- CSV comparison results.
 
-Both NN and PINN prediction files should be supplied. Although the `--pinn` argument is declared optional, the current implementation attempts to load it unconditionally.
-
-The `--nn-model` argument is required for reconstructing the NN temperature field, calculating its PDE residual, and generating comparison plots.
+The NN checkpoint is required for reconstructing the full-grid temperature field and evaluating the NN PDE residual.
 
 Expected outputs include:
 
@@ -847,35 +860,19 @@ figures/sensor_n100/
 └── spatial_generalization.png
 ```
 
-Temperature heatmaps require full-grid PINN predictions to be available.
-
-Use separate output and figure directories for different experimental configurations to prevent overwriting.
-
-### 10.2 Batch Evaluation of Clean Experiments
-
-The `evaluation/batch_evaluate.py` script automatically discovers saved NN and PINN metrics and identifies matching experimental configurations.
-
-Run the following command to evaluate clean experiments:
+### 11.2 Batch Evaluation of Clean Experiments
 
 ```bash
 python evaluation/batch_evaluate.py --results-dir results --out-dir results/evaluation_batch --figures-dir figures/evaluation_batch
 ```
 
-By default, the script excludes the following from standard matched comparisons:
+The standard batch evaluation matches compatible NN and supervised PINN experiments.
 
-- Noisy experiments.
-- NN + IC/BC ablation experiments.
-- Physics-only PINN experiments.
-- Short or smoke-test training runs.
-- PINN parameter sensitivity experiments.
+By default, noisy observations, NN + IC/BC variants, sensitivity experiments, and smoke-test runs are excluded from standard matched comparisons.
 
-Excluded runs remain visible in the run inventory.
+The physics-only PINN is retained separately as a zero-label reference.
 
-The physics-only PINN is retained separately as a zero-label reference baseline.
-
-### 10.3 Batch Evaluation Including Noise
-
-To include noisy experiments in the matched comparisons, run:
+### 11.3 Batch Evaluation Including Noise
 
 ```bash
 python evaluation/batch_evaluate.py --results-dir results --include-noise --out-dir results/evaluation_batch_noise --figures-dir figures/evaluation_batch_noise
@@ -883,55 +880,7 @@ python evaluation/batch_evaluate.py --results-dir results --include-noise --out-
 
 This command includes both clean and noisy standard NN and supervised PINN experiments.
 
-The ablation and sensitivity experiments remain excluded from the standard matched comparisons.
-
-The 10% noise PINN belongs to the data-loss weight sensitivity study and is handled separately by the extended evaluation script.
-
-### 10.4 Experiment Matching Criteria
-
-The batch evaluation script matches NN and PINN runs using:
-
-- Sampling pattern.
-- Number of labeled observations.
-- Noise level.
-- Thermal diffusivity.
-- Model random seed.
-- Dataset filename.
-- Number of neurons per hidden layer.
-- Number of hidden layers.
-
-The script also checks exclusion conditions before constructing matched pairs.
-
-If multiple runs have the same matching configuration, they may be identified as ambiguous duplicates.
-
-Matching metadata does not independently guarantee that prediction files and model checkpoints correspond to the latest metrics. The artifacts must also be consistent.
-
-### 10.5 Batch Evaluation Outputs
-
-The batch evaluation pipeline generates the following outputs.
-
-| File | Description |
-| --- | --- |
-| `run_inventory.csv` | Records discovered experiments, configurations, metrics, artifact paths, and exclusion reasons |
-| `matched_pairs.csv` | Records compatible standard NN and PINN experiment pairs |
-| `unmatched_runs.csv` | Records eligible experiments with missing or ambiguous matches |
-| `core_comparison_with_physics_only.csv` | Records matched models and the zero-label physics-only reference |
-| `physics_only_baseline.csv` | Records the physics-only baseline |
-| `supplementary_sensitivity_experiments.csv` | Optional sensitivity summary |
-
-The expected output directories are:
-
-```text
-results/
-├── evaluation_batch/
-└── evaluation_batch_noise/
-```
-
-The reviewed main-branch repository contains 52 training metrics files.
-
-Both batch evaluation commands were executed successfully on a separate copy of the repository using the existing saved training artifacts.
-
-The regenerated evaluation counts were:
+The expected evaluation counts for the documented artifact inventory are:
 
 | Evaluation Component | Clean Only | Including Noise |
 | --- | ---: | ---: |
@@ -940,111 +889,62 @@ The regenerated evaluation counts were:
 | Eligible runs | 12 | 15 |
 | Matched NN-PINN pairs | 6 | 7 |
 | Unmatched eligible runs | 0 | 1 |
-| Data-efficiency figures | 2 | 2 |
 
-The unmatched eligible run is:
+The standard NN experiment with 10% noise is unmatched in the standard batch evaluation because its corresponding PINN belongs to the data-loss weight sensitivity group.
 
-```text
-nn_sensor_n100_noise10pct
-```
+The extended evaluation explicitly includes this PINN in the three-model comparison.
 
-Its corresponding PINN experiment is:
+### 11.4 Supplementary Sensitivity Inventory
 
-```text
-pinn_sensor_n100_noise10pct_lamdata1
-```
-
-This PINN is excluded from the standard matching process because it belongs to the sensitivity experiment group.
-
-The extended evaluation script explicitly includes this PINN in the three-model noise robustness comparison.
-
-The committed clean batch inventory in the reviewed repository contains 44 experiment records, whereas the latest training artifact inventory contains 52 metrics files.
-
-Regenerating the batch evaluation outputs refreshes the inventory to reflect the complete set of saved artifacts.
-
-The noise-inclusive evaluation directory is generated by the command in Section 10.3.
-
-To include the supplementary sensitivity inventory, run:
+To include sensitivity experiments in a separate inventory, run:
 
 ```bash
 python evaluation/batch_evaluate.py --results-dir results --include-noise --include-sensitivity --out-dir results/evaluation_batch_noise --figures-dir figures/evaluation_batch_noise
 ```
 
-This option exports the sensitivity experiments separately without including them in the standard matched-pair process.
+Sensitivity experiments are exported separately rather than included in the standard matched-pair comparison.
 
-### 10.6 PDE Residual Evaluation
+### 11.5 Batch Evaluation Outputs
 
-The batch evaluation script reads available PINN PDE residual measurements from the saved metrics files.
+| File | Description |
+| --- | --- |
+| `run_inventory.csv` | Discovered experiments and configurations |
+| `matched_pairs.csv` | Compatible standard NN and PINN pairs |
+| `unmatched_runs.csv` | Eligible experiments without matching counterparts |
+| `core_comparison_with_physics_only.csv` | Matched models and the physics-only baseline |
+| `physics_only_baseline.csv` | Physics-only reference results |
+| `supplementary_sensitivity_experiments.csv` | Supplementary sensitivity inventory when requested |
 
-The standard batch script leaves the NN PDE residual field empty.
+Regenerate the batch evaluation outputs when necessary to ensure the inventory reflects the complete saved training artifact set.
 
-To calculate the NN PDE residual L2 norm, use the individual evaluation script with the corresponding NN model checkpoint.
+### 11.6 Extended Three-Model Evaluation
 
-The extended evaluation script also computes PDE residual measurements for the NN and NN + IC/BC models using their saved checkpoints.
+The extended evaluation compares NN, NN + IC/BC, and PINN across the eight supervised scenarios and includes the physics-only reference.
 
-### 10.7 Ablation Experiment Evaluation
-
-The NN + IC/BC and physics-only PINN experiments are excluded from the standard NN-PINN batch-matching process.
-
-The NN + IC/BC variants are included in the extended three-model comparison.
-
-These variants can also be compared with the corresponding supervised PINN using the individual evaluation script and matching prediction and checkpoint files.
-
-The physics-only PINN should not be passed into the standard matched supervised comparison because it does not use labeled observations in its training objective.
-
-Instead, it is analyzed as a separate reference baseline.
-
-### 10.8 Extended Evaluation and Sensitivity Summaries
-
-The extended evaluation pipeline supports:
-
-- Three-model data-efficiency comparisons.
-- Physical consistency comparisons.
-- Noise robustness comparisons.
-- Thermal diffusivity misspecification analysis.
-- Data-loss weight sensitivity analysis.
-- Combined misspecification and data-loss weight analysis.
-
-Run the following commands from the repository root after the standard batch evaluation:
+Run the following command after the standard batch evaluation:
 
 ```bash
 python evaluation/extended_evaluate.py
-python summarize_misspec.py
-python summarize_lamdata_noise.py
 ```
 
-The extended evaluation script expects the `results/evaluation_batch/` directory to exist.
+The script expects the `results/evaluation_batch/` directory to exist.
 
-#### Three-Model Comparison
-
-The extended evaluation generates:
+The primary comparison output is:
 
 ```text
 results/evaluation_batch/three_model_comparison.csv
 ```
 
-This CSV contains 25 comparison rows excluding the header:
+This file contains 25 comparison rows excluding the header:
 
 - Eight standard NN entries.
 - Eight NN + IC/BC entries.
 - Eight supervised PINN entries.
 - One physics-only PINN baseline.
 
-The extended evaluation computes NN and NN + IC/BC PDE residual norms from saved model checkpoints using the true diffusivity.
+The extended evaluation also calculates NN and NN + IC/BC PDE residual measurements using the saved model checkpoints.
 
-#### Extended Visualization Outputs
-
-The extended evaluation generates figures including:
-
-```text
-figures/
-├── data_efficiency_three_models.png
-├── physical_consistency_three_models.png
-├── noise_robustness_three_models.png
-└── temporal_accuracy_misspecified_alpha.png
-```
-
-#### Thermal Diffusivity Sensitivity
+### 11.7 Thermal Diffusivity Sensitivity Evaluation
 
 ```bash
 python summarize_misspec.py
@@ -1058,13 +958,13 @@ The generated visualization is:
 figures/misspecified_alpha.png
 ```
 
-#### Data-Loss Weight and Noise Sensitivity
+### 11.8 Data-Loss Weight and Noise Sensitivity Evaluation
 
 ```bash
 python summarize_lamdata_noise.py
 ```
 
-This script summarizes the relationship between observation noise, data-loss weight, and model performance.
+This script summarizes the relationship between observation noise, data-loss weighting, and model performance.
 
 The generated visualization is:
 
@@ -1072,248 +972,185 @@ The generated visualization is:
 figures/lamdata_noise.png
 ```
 
-### 10.9 Evaluation Verification Status
+---
 
-The following evaluation procedures completed successfully on a separate copy of the reviewed integrated repository using the existing saved training artifacts:
+## 12. Visualization Outputs
 
-- Individual clean fixed-sensor NN-PINN evaluation.
-- Standard clean batch evaluation.
-- Noise-inclusive batch evaluation.
-- Extended three-model evaluation.
-- Thermal diffusivity sensitivity summary.
-- Data-loss weight and noise sensitivity summary.
-
-The evaluation execution checks confirm that the saved training artifacts can be processed by the evaluation pipeline.
-
-These checks do not establish full training reproducibility or exact numerical identity across hardware platforms.
-
-The regenerated outputs have not been pushed back to the GitHub repository. The committed batch inventory should be refreshed to reflect the complete artifact set.
-
-## 11. Visualization
-
-The primary visualization utilities are implemented in `evaluation/plots.py`.
-
-The extended evaluation and sensitivity summary scripts generate additional figures.
+The evaluation and sensitivity scripts generate visualizations for prediction accuracy, spatial and temporal generalization, physical consistency, noise robustness, and model sensitivity.
 
 | Visualization | Description |
 | --- | --- |
-| Temperature heatmaps | Compares analytical, NN, and PINN temperature distributions |
-| Absolute error heatmaps | Displays prediction errors across space and time |
-| Data-efficiency curves | Compares prediction accuracy across labeled-data budgets |
-| Temporal accuracy plots | Compares prediction errors over time |
-| Spatial generalization plots | Compares errors at held-out spatial locations |
-| Three-model comparisons | Compares NN, NN + IC/BC, and PINN performance |
-| Physical consistency plots | Compares PDE residual measurements |
-| Noise robustness plots | Evaluates prediction accuracy under noisy observations |
-| Diffusivity sensitivity plots | Evaluates the effect of misspecified PDE diffusivity |
-| Data-loss weight sensitivity plots | Evaluates the balance between data and physics losses |
+| Temperature heatmaps | Analytical and predicted temperature distributions |
+| Absolute error heatmaps | Prediction errors across space and time |
+| Data-efficiency curves | Prediction error across observation budgets |
+| Temporal accuracy plots | Prediction accuracy over time |
+| Spatial generalization plots | Prediction errors at held-out locations |
+| Three-model comparisons | Comparison of NN, NN + IC/BC, and PINN |
+| Physical consistency plots | Comparison of PDE residual measurements |
+| Noise robustness plots | Performance under noisy training observations |
+| Diffusivity sensitivity plots | Effect of incorrect thermal diffusivity |
+| Data-loss weight sensitivity plots | Effect of varying data-loss weights |
 
-### 11.1 Temperature and Error Heatmaps
+The extended evaluation and sensitivity scripts generate figures including:
 
-The individual evaluation script generates temperature and absolute error heatmaps when the NN checkpoint and PINN full-grid predictions are available.
+```text
+figures/
+├── data_efficiency_three_models.png
+├── physical_consistency_three_models.png
+├── noise_robustness_three_models.png
+├── temporal_accuracy_misspecified_alpha.png
+├── misspecified_alpha.png
+└── lamdata_noise.png
+```
 
-The temperature plots use a shared temperature color scale.
+Shared color scales are used in temperature and error heatmaps to support consistent visual comparisons.
 
-The absolute error plots use a shared error color scale to support consistent visual comparisons.
+Logarithmic error axes are used in relevant temporal, spatial, and extended data-efficiency plots to display differences across multiple orders of magnitude.
 
-### 11.2 Temporal Accuracy
+Separate output directories should be used for different evaluation configurations to prevent overwriting previously generated results.
 
-Temporal accuracy plots use a logarithmic error axis to display differences between NN and PINN prediction errors across time.
+---
 
-### 11.3 Spatial Generalization
+## 13. Reference Experimental Results
 
-Spatial generalization plots use a logarithmic error axis to compare relative L2 errors at held-out spatial locations.
+The following reference results correspond to the final project presentation and provide numerical targets for evaluation using the saved training artifacts.
 
-The logarithmic scale is useful because PINN prediction errors can be substantially smaller than NN prediction errors.
+### 13.1 Spatial Generalization and Noise Robustness
 
-### 11.4 Data Efficiency
+The following spatial relative L2 errors are reported for experiments using 100 fixed-sensor observations.
 
-The standard batch evaluation script automatically generates data-efficiency curves when at least two distinct matched observation budgets are available for the same experimental group.
+| Model | Clean | 5% Noise | 10% Noise |
+| --- | ---: | ---: | ---: |
+| Standard NN | 4.8657% | 14.0372% | 16.4856% |
+| NN + IC/BC | 0.1051% | 0.7153% | 1.3355% |
+| PINN | 0.0205% | 0.1476% | 0.2881% |
 
-The standard data-efficiency plots use random-test relative L2 errors and a linear error axis.
+For the clean fixed-sensor benchmark, the standard NN spatial error is approximately 237 times the PINN spatial error.
 
-The completed experiments generate:
+The NN + IC/BC model demonstrates that initial and boundary condition constraints substantially improve prediction accuracy. Incorporating the PDE residual further improves accuracy.
 
-- A clean random-sampling data-efficiency curve using 50, 100, 500, and 1,000 labeled observations.
-- A clean fixed-sensor data-efficiency curve using 50 and 100 labeled observations.
+### 13.2 Physics-Only PINN
 
-The noisy experiments contain only one observation budget and therefore do not automatically produce a separate standard data-efficiency curve.
+| Model | Labeled Observations Used | Spatial Relative L2 Error |
+| --- | ---: | ---: |
+| Physics-only PINN | 0 | 0.0114% |
 
-The extended evaluation instead generates a three-model noise robustness plot.
+The physics-only result demonstrates the effectiveness of incorporating correct governing physics and known initial and boundary conditions when supervised temperature observations are unavailable.
 
-Spatial-test data-efficiency curves can be generated separately using the saved spatial-test errors.
+This result applies to the selected benchmark with known physical information.
 
-### 11.5 Extended Visualizations
+### 13.3 Physical Consistency
 
-The extended evaluation and sensitivity summary scripts generate visual comparisons for:
+The following PDE residual L2 norms are reported for the clean fixed-sensor benchmark with 100 labeled observations and the physics-only reference.
 
-- NN, NN + IC/BC, and PINN across labeled-data budgets.
-- PDE residual norms across the three supervised model variants.
-- Performance under 0%, 5%, and 10% observation noise.
-- Sensitivity to incorrect PDE diffusivity.
-- Sensitivity to different data-loss weights.
+| Model | PDE Residual L2 Norm |
+| --- | ---: |
+| Standard NN | 28.4434 |
+| NN + IC/BC | 2.0836 |
+| PINN | 0.0636 |
+| Physics-only PINN | 0.0598 |
 
-These visualizations complement the standard matched-pair evaluation figures.
+The supervised and physics-only PINN models achieve substantially stronger physical consistency than the standard NN.
 
-### 11.6 Figure Outputs
+### 13.4 Sensitivity Experiments
 
-Figure resolution depends on the plotting script.
+The sensitivity experiments demonstrate that PINN performance depends on the accuracy of the incorporated physical model and the relative weighting of data and physics constraints.
 
-Separate figure directories should be used for individual experiments, clean batch evaluation, and batch evaluation including noise.
+Incorrect thermal diffusivity can substantially increase prediction error.
 
-This prevents figures from different experimental configurations from being overwritten.
+Increasing the data-loss weight may help compensate for incorrect physical assumptions, but its effectiveness depends on the observation noise and the magnitude of physical-model error.
 
-## 12. Reproducibility Considerations
+The complete sensitivity results are available in the saved metrics files and generated sensitivity visualizations.
 
-The following practices support consistent and reproducible experiments:
+All reported results correspond to single-seed experiments and should not be interpreted as statistical estimates across independent training runs.
 
-- Use the same analytical reference dataset for all model variants.
-- Use identical labeled observation indices for matched supervised experiments.
-- Use identical noise values and noise levels.
-- Preserve the validation and test splits.
-- Preserve the true reference diffusivity.
-- Vary the PDE diffusivity only in deliberate misspecification experiments.
-- Use matching network architectures.
-- Use matching initialization strategies.
-- Use matching optimizer schedules.
-- Record model architecture and training hyperparameters.
-- Record all loss weights.
-- Record dataset and model random seeds.
-- Preserve the final source code revision.
-- Save trained model checkpoints and prediction files.
-- Save evaluation metrics and generated figures.
-- Record software versions and hardware configurations.
-- Keep smoke-test artifacts separate from final experimental artifacts.
-- Avoid mixing earlier experimental outputs with the latest reruns.
-- Distinguish sensitivity configurations from the primary matched comparisons.
+---
 
-The default dataset and model random seeds are set to zero.
+## 14. Recommended Reproduction Workflow
 
-The NN and PINN implementations share the following default training configuration:
+Two approaches are available for reproducing the experiments.
 
-- Four hidden layers with 50 neurons per layer.
-- Tanh activation.
-- Xavier normal weight initialization and zero biases.
-- Adam optimization with an initial learning rate of 0.001.
-- StepLR learning-rate scheduling.
-- 20,000 Adam training steps.
-- L-BFGS fine-tuning with a maximum of 500 iterations.
+### 14.1 Reproduce Results from Saved Training Artifacts
 
-Fixed random seeds improve reproducibility but do not guarantee identical numerical results across different hardware platforms and software versions.
+This approach is recommended for reproducing the reported comparisons and visualizations without repeating the complete training process.
 
-Sensitivity experiments that repeat baseline parameter configurations under different names should not be interpreted as independent random-seed trials.
-
-## 13. Known Limitations
-
-The current experimental setup has the following limitations:
-
-1. The benchmark uses a simplified one-dimensional heat equation with constant thermal diffusivity.
-
-2. The reference data is generated analytically rather than collected from real-world temperature sensors.
-
-3. The default fixed-sensor dataset supports a limited number of labeled observations. Larger sensor observation budgets require changes to the dataset generation configuration.
-
-4. Although the NN and PINN share the same architecture, initialization strategy, and optimizer schedule, their training objectives and physics-based sampling procedures differ.
-
-5. The baseline experiments assume that the governing equation, thermal diffusivity, initial conditions, and boundary conditions are known. The diffusivity misspecification experiments investigate incorrect physical parameters, but other forms of physics uncertainty remain outside the benchmark.
-
-6. PINN training introduces additional computational cost because automatic differentiation is required to calculate PDE residuals.
-
-7. The experiments were executed using different hardware platforms, including CPU, CUDA, and Apple MPS. Their training times should not be interpreted as controlled computational efficiency comparisons.
-
-8. Some reported inference times cover different numbers of evaluation points and are therefore not directly comparable.
-
-9. Experiments using a single random seed do not establish performance variability across multiple independent training runs.
-
-10. Exact dependency versions are not currently pinned.
-
-11. The standard batch evaluation script does not calculate NN PDE residual measurements. These measurements require individual or extended evaluation using the corresponding model checkpoints.
-
-12. The evaluation pipeline has been checked using saved experimental artifacts. Complete retraining in a fresh environment and cross-device numerical reproducibility have not been verified.
-
-13. The committed batch evaluation inventory in the reviewed repository is older than the complete saved training artifact set and should be regenerated.
-
-Potential future work includes:
-
-- Evaluating more complex heat transfer problems.
-- Extending the diffusivity misspecification study to unknown or spatially varying coefficients.
-- Studying uncertain initial and boundary conditions.
-- Exploring adaptive loss weighting and collocation sampling.
-- Performing experiments using multiple independent random seeds.
-- Conducting controlled runtime comparisons using identical hardware.
-- Evaluating higher-dimensional and real-world physical systems.
-
-## 14. Final Results and Verification
-
-The final integrated repository contains 52 saved training metrics files, covering the original benchmark, extended NN + IC/BC experiments, noise robustness experiments, thermal diffusivity sensitivity studies, data-loss weight sensitivity studies, and the physics-only baseline.
-
-The extended three-model comparison contains 24 supervised model entries and one physics-only reference.
-
-The saved training artifacts provide the basis for reproducing the reported evaluation results and visualizations.
-
-### 14.1 Reproducing Evaluation Results from Saved Artifacts
-
-This is the recommended approach for reproducing the reported experimental comparisons without repeating the full training process.
-
-1. Clone the repository using the instructions in Section 3.
+1. Clone the repository.
 2. Create and activate a virtual environment.
 3. Install the required dependencies.
 4. Use the committed analytical dataset and saved training artifacts.
-5. Execute the individual evaluation command in Section 10.1.
-6. Execute the clean batch evaluation command in Section 10.2.
-7. Execute the noise-inclusive batch evaluation command in Section 10.3.
-8. Execute the extended evaluation and sensitivity summary commands in Section 10.8.
-9. Review the generated CSV files, evaluation metrics, and figures.
-10. Compare the regenerated outputs with the results reported in the final project presentation.
+5. Execute the individual experiment evaluation.
+6. Execute the clean and noise-inclusive batch evaluations.
+7. Execute the extended three-model evaluation.
+8. Execute the sensitivity summary scripts.
+9. Review the generated CSV files, metrics, and visualizations.
+10. Compare the evaluation results with the reference results in Section 13.
 
-The expected standard evaluation counts and extended comparison size are documented in Section 10.
+The primary evaluation commands are:
 
-### 14.2 Reproducing Training from Scratch
+```bash
+python evaluation/batch_evaluate.py --results-dir results --out-dir results/evaluation_batch --figures-dir figures/evaluation_batch
 
-Full training reproduction should be performed using a separate working copy of the repository to avoid overwriting the committed experimental artifacts.
+python evaluation/batch_evaluate.py --results-dir results --include-noise --out-dir results/evaluation_batch_noise --figures-dir figures/evaluation_batch_noise
 
-1. Set up the Python environment as described in Section 3.
+python evaluation/extended_evaluate.py
+
+python summarize_misspec.py
+
+python summarize_lamdata_noise.py
+```
+
+### 14.2 Reproduce Training from Scratch
+
+Full training reproduction should be performed using a separate working copy of the repository.
+
+1. Complete the environment setup described in Section 3.
 2. Generate the analytical dataset using Section 4.
-3. Run the NN sanity check described in Section 6.2.
-4. Run the PINN quick training check described in Section 7.2.
-5. Execute the standard NN training commands described in Section 6.
-6. Execute the NN + IC/BC ablation training commands described in Section 6.6.
-7. Execute the supervised and physics-only PINN training commands described in Sections 7.3–7.6.
-8. Execute the extended PINN sensitivity experiments described in Section 7.8.
-9. Ensure smoke-test artifacts are stored separately from the full experimental results.
-10. Regenerate the individual, batch, and extended evaluation outputs described in Section 10.
-11. Compare the regenerated experimental results and figures with the saved reference outputs.
+3. Perform the optional training pipeline checks.
+4. Train the standard NN models.
+5. Train the NN + IC/BC models.
+6. Train the supervised PINN models.
+7. Train the physics-only PINN.
+8. Execute the sensitivity experiments described in Section 8.
+9. Regenerate the evaluation results using Section 11.
+10. Compare the regenerated results with the reference results in Section 13.
 
-Full training reproduction requires substantially more computational resources than evaluation from saved artifacts.
+Full training requires substantially more computational resources than evaluation using saved artifacts.
 
-### 14.3 Verification Checklist
+---
 
-The following verification status applies to the reviewed main-branch repository snapshot.
+## 15. Reproducibility Considerations and Limitations
 
-- [x] All 52 saved training metrics files inspected.
-- [x] Individual clean fixed-sensor NN-PINN evaluation completed.
-- [x] Clean batch evaluation completed.
-- [x] Six clean standard NN-PINN pairs identified.
-- [x] Noise-inclusive batch evaluation completed.
-- [x] Seven standard NN-PINN pairs identified when noise is included.
-- [x] One unmatched eligible 10% noise NN identified and explained.
-- [x] Extended three-model evaluation completed.
-- [x] Twenty-five extended comparison rows identified.
-- [x] Thermal diffusivity sensitivity summary executed.
-- [x] Data-loss weight and noise sensitivity summary executed.
-- [x] Evaluation figures generated from saved artifacts.
-- [ ] Refresh the committed batch evaluation inventory using the complete training artifact set.
-- [ ] Confirm final presentation values against the regenerated evaluation outputs.
-- [ ] Verify dataset regeneration and training sanity checks in a fresh environment.
-- [ ] Verify complete model retraining.
-- [ ] Record the original Python and dependency versions, where available.
-- [ ] Confirm that the research background and reproducibility documentation are included in the final main branch.
-- [ ] Confirm that the README links to the project documentation.
+The following practices support consistent experimental reproduction:
 
-The verification above applies to the reviewed repository snapshot and does not automatically certify subsequent revisions.
+- Use the same analytical reference dataset.
+- Preserve the validation and test splits.
+- Use identical labeled observation indices for matched experiments.
+- Preserve the noise realizations.
+- Maintain the documented model architecture and optimizer configuration.
+- Record the dataset and model random seeds.
+- Record the loss weights and PDE diffusivity.
+- Preserve the repository revision and corresponding training artifacts.
+- Record the software versions and computational hardware.
+- Keep smoke-test artifacts separate from final experimental results.
 
-Fixed random seeds, shared reference data, consistent evaluation splits, and documented training configurations support reproducibility.
+The experimental benchmark has the following limitations:
 
-However, exact numerical identity is not guaranteed across different hardware platforms and dependency versions.
+1. The study uses a simplified one-dimensional heat equation with constant thermal diffusivity.
 
-The evaluation pipeline has been verified using saved training artifacts, while complete model retraining remains unverified.
+2. Temperature observations are generated analytically rather than collected from real-world sensors.
+
+3. The baseline experiments assume that the governing equation, thermal diffusivity, initial conditions, and boundary conditions are known.
+
+4. The diffusivity misspecification experiments investigate incorrect physical parameters, but other forms of incomplete or uncertain physics remain outside the benchmark.
+
+5. The experiments use a single model random seed per configuration. Therefore, variability across independent training runs is not established.
+
+6. Different computational devices and inference workloads prevent controlled runtime comparisons.
+
+7. Exact dependency versions are not pinned, and numerical results may vary across software versions and hardware platforms.
+
+8. Complete model retraining in a fresh environment and exact cross-device numerical reproducibility have not been independently established.
+
+The evaluation pipeline has been tested using the saved training artifacts. The repository provides the analytical dataset, training scripts, model checkpoints, predictions, evaluation metrics, and visualization utilities required to reproduce the reported experimental comparisons.
+
+Fixed random seeds, shared reference data, consistent evaluation splits, and documented training configurations support reproducibility. However, exact numerical identity across different computational environments is not guaranteed.
