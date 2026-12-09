@@ -7,6 +7,7 @@ from metrics import relative_l2_error
 
 NN_COLOR = "#0072B2"
 PINN_COLOR = "#D55E00"
+ICBC_COLOR = "#CC79A7"
 PHYSICS_COLOR = "#009E73"
 
 def set_plot_style():
@@ -125,15 +126,21 @@ def data_efficiency(obs_counts, nn_errors, pinn_errors, save_path=None,
     return fig, ax
 
 
-def temporal_accuracy(t, nn_time_error, pinn_time_error, save_path=None, physics_only=None):
+def temporal_accuracy(t, nn_time_error, pinn_time_error, save_path=None, physics_only=None,
+                      nn_icbc=None):
     t, nn_time_error, pinn_time_error = [np.asarray(z).ravel() for z in
                                          (t, nn_time_error, pinn_time_error)]
     if not (len(t) == len(nn_time_error) == len(pinn_time_error)):
         raise ValueError("Temporal errors and time coordinates must have matching lengths")
     if physics_only is not None and len(np.asarray(physics_only).ravel()) != len(t):
         raise ValueError("Physics-only temporal error must match time coordinates")
+    if nn_icbc is not None and len(np.asarray(nn_icbc).ravel()) != len(t):
+        raise ValueError("NN + IC/BC temporal error must match time coordinates")
     fig, ax = plt.subplots(figsize=(7.1, 4.6), constrained_layout=True)
-    curves = [(nn_time_error, "NN", NN_COLOR), (pinn_time_error, "PINN", PINN_COLOR)]
+    curves = [(nn_time_error, "NN", NN_COLOR)]
+    if nn_icbc is not None:
+        curves.append((np.asarray(nn_icbc).ravel(), "NN + IC/BC", ICBC_COLOR))
+    curves.append((pinn_time_error, "PINN", PINN_COLOR))
     if physics_only is not None:
         curves.append((np.asarray(physics_only).ravel(), "PINN (physics only; 0 labels)", PHYSICS_COLOR))
     for yy, label, color in curves:
@@ -144,23 +151,33 @@ def temporal_accuracy(t, nn_time_error, pinn_time_error, save_path=None, physics
     ax.set_ylabel("Relative L2 error (log scale)")
     ax.set_title("Temporal accuracy at held-out spatial locations")
     ax.grid(axis="y", which="both", alpha=.23)
-    ax.legend(frameon=False)
+    if len(curves) > 3:  # four curves leave no free corner; put the legend under the axis
+        fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower center", ncols=2)
+    else:
+        ax.legend(frameon=False)
     _save(fig, save_path)
     return fig, ax
 
 
-def spatial_generalization(nn_error, pinn_error, save_path=None, physics_only=None, n_labels=None):
-    values = [nn_error, pinn_error] + ([physics_only] if physics_only is not None else [])
+def spatial_generalization(nn_error, pinn_error, save_path=None, physics_only=None, n_labels=None,
+                           nn_icbc=None):
+    names, colors = ["NN", "PINN"], [NN_COLOR, PINN_COLOR]
+    values = [nn_error, pinn_error]
+    if nn_icbc is not None:
+        names.insert(1, "NN + IC/BC")
+        colors.insert(1, ICBC_COLOR)
+        values.insert(1, nn_icbc)
+    if physics_only is not None:
+        values.append(physics_only)
     values = np.asarray(values, dtype=float)
     if not np.all(np.isfinite(values) & (values > 0)):
         raise ValueError("Spatial relative L2 errors must be positive and finite for log-scale plotting")
     label_desc = f"{int(n_labels)} labels" if n_labels is not None else "labeled"
-    labels = [f"NN\n{label_desc}", f"PINN\n{label_desc}"] if physics_only is not None else ["NN", "PINN"]
-    colors = [NN_COLOR, PINN_COLOR]
+    labels = [f"{name}\n{label_desc}" for name in names] if physics_only is not None else names
     if physics_only is not None:
         labels += ["PINN physics only\n0 labels"]
         colors += [PHYSICS_COLOR]
-    fig, ax = plt.subplots(figsize=(6.9 if physics_only is not None else 5.8, 4.4), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(4.6 + 1.15 * (len(values) - 1), 4.4), constrained_layout=True)
     for i, (v, c) in enumerate(zip(values, colors)):
         ax.scatter(i, v, s=90, color=c, zorder=3)
         ax.annotate(f"{v:.3e}", (i, v), xytext=(0, 9), textcoords="offset points",

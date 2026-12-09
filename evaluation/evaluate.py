@@ -105,6 +105,16 @@ def assert_same_reference(result, reference, label):
         raise ValueError(f"{label}: dataset/experiment seed differs from shared reference")
 
 
+def assert_matching_icbc(nn, icbc):
+    ni, ii = nn["info"], icbc["info"]
+    if not ii.get("ic_bc", False):
+        raise ValueError("--nn-icbc file was not trained with the IC/BC loss terms")
+    for key, title in (("pattern", "sampling pattern"), ("n_train", "number of labeled observations"),
+                       ("noise", "noise level"), ("model_seed", "initialization seed")):
+        if ni.get(key) != ii.get(key):
+            raise ValueError(f"NN and NN + IC/BC have different {title}: {ni.get(key)} vs {ii.get(key)}")
+
+
 def assert_matching_conditions(nn, pinn):
     ni, pi = nn["info"], pinn["info"]
     pairs = (
@@ -129,6 +139,8 @@ def main():
     parser.add_argument("--pinn", type=Path, help="Matched labeled PINN *_predictions.npz")
     parser.add_argument("--physics-only", type=Path,
                         help="Optional results/pinn_physics_only_predictions.npz (0 labels used in loss)")
+    parser.add_argument("--nn-icbc", type=Path,
+                        help="Matched NN + IC/BC *_predictions.npz (auto-detected next to --nn if present)")
     parser.add_argument("--nn-model", type=Path,
                         help="NN checkpoint for heatmaps and PDE residual (auto-detected if present)")
     parser.add_argument("--nn-script", type=Path, default=Path("train_nn.py"))
@@ -142,10 +154,19 @@ def main():
         reference = {k: shared[k] for k in shared.files}
 
     nn = load_model_results(args.nn, "nn", reference)
+    icbc_path = args.nn_icbc
+    if icbc_path is None and args.nn.name.startswith("nn_") and not args.nn.name.startswith("nn_icbc_"):
+        candidate = args.nn.with_name("nn_icbc_" + args.nn.name[len("nn_"):])
+        icbc_path = candidate if candidate.is_file() else None
+    icbc = load_model_results(icbc_path, "nn", reference) if icbc_path else None
     pinn = load_model_results(args.pinn, "pinn", reference) if args.pinn else None
     zero = load_model_results(args.physics_only, "pinn", reference) if args.physics_only else None
 
     assert_same_reference(nn, reference, "NN")
+    if icbc is not None:
+        assert_same_reference(icbc, reference, "NN + IC/BC")
+        assert_matching_icbc(nn, icbc)
+        print(f"NN + IC/BC: {icbc_path}")
     if pinn is not None:
         assert_same_reference(pinn, reference, "PINN")
         assert_matching_conditions(nn, pinn)
@@ -160,7 +181,7 @@ def main():
     args.out_dir.mkdir(parents=True, exist_ok=True)
     args.figures_dir.mkdir(parents=True, exist_ok=True)
     rows = []
-    for label, result in (("NN", nn), ("PINN", pinn), ("PINN (physics only)", zero)):
+    for label, result in (("NN", nn), ("NN + IC/BC", icbc), ("PINN", pinn), ("PINN (physics only)", zero)):
         if result is None:
             continue
         info = result["info"]
@@ -175,7 +196,8 @@ def main():
             "pde_residual_l2_norm_grid": result.get("grid_pde_residual_l2", ""),
             "training_time_s": info.get("train_time_s", ""),
             "inference_time_reported_s": info.get("test_random_inference_s", info.get("infer_time_grid_s", "")),
-            "inference_time_scope": "1,000 random test points" if result is nn else "10,000 full-grid points",
+            "inference_time_scope": ("1,000 random test points" if result in (nn, icbc)
+                                     else "10,000 full-grid points"),
             "device": info.get("device", "CPU (NN training script)"),
         })
         print(f"{label}: random L2={result['test_random_rel_l2']:.6g}; "
@@ -190,15 +212,24 @@ def main():
         print(f"NN full-grid PDE residual L2 norm: {nn_pde:.6g}")
     else:
         print(f"NN checkpoint not found at {nn_model_path}; skipping NN full-grid heatmaps/PDE residual")
+    if icbc is not None:
+        icbc_model_path = icbc_path.with_name(icbc_path.name.replace("_predictions.npz", "_model.pt"))
+        if icbc_model_path.is_file():
+            model = load_nn_model(args.nn_script, icbc_model_path, icbc["info"])
+            _, icbc_pde = nn_full_grid_predictions_and_pde(model, reference, float(reference["alpha"]))
+            rows[1]["pde_residual_l2_norm_grid"] = icbc_pde
+            print(f"NN + IC/BC full-grid PDE residual L2 norm: {icbc_pde:.6g}")
 
     if pinn is not None:
         fig, _ = temporal_accuracy(reference["t"], nn["temporal_relative_l2"], pinn["temporal_relative_l2"],
                                    physics_only=zero["temporal_relative_l2"] if zero else None,
+                                   nn_icbc=icbc["temporal_relative_l2"] if icbc else None,
                                    save_path=args.figures_dir / "temporal_accuracy.png")
         plt.close(fig)
         fig, _ = spatial_generalization(nn["test_spatial_rel_l2"], pinn["test_spatial_rel_l2"],
                                         physics_only=zero["test_spatial_rel_l2"] if zero else None,
                                         n_labels=nn["info"].get("n_train"),
+                                        nn_icbc=icbc["test_spatial_rel_l2"] if icbc else None,
                                         save_path=args.figures_dir / "spatial_generalization.png")
         plt.close(fig)
         print("Saved temporal and spatial generalization figures")

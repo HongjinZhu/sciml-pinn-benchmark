@@ -28,11 +28,10 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # train_nn.py
 from metrics import pde_residual_l2_norm, temporal_relative_l2
-from plots import NN_COLOR, PHYSICS_COLOR, PINN_COLOR, _save
+from plots import ICBC_COLOR, NN_COLOR, PHYSICS_COLOR, PINN_COLOR, _save
 from train_nn import MLP
 
 R, F = Path("results"), Path("figures")
-ICBC_COLOR = "#CC79A7"
 MODELS = (("NN", NN_COLOR, "o"), ("NN + IC/BC", ICBC_COLOR, "^"), ("PINN", PINN_COLOR, "s"))
 
 data = np.load("data/heat1d_alpha0.1_seed0.npz")
